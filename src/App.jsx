@@ -2,43 +2,302 @@ import { useState, useEffect, useRef } from 'react';
 import './App.css';
 
 const cast = [
-  { name: 'Businesswoman 02', role: 'A confident hello', color: '#cf795a', url: '/models/characters/Business_Female_02.glb' },
-  { name: 'Businessman 01', role: 'Ready to meet you', color: '#7786bc', url: '/models/characters/Business_Male_01.glb' },
-  { name: 'Omalucy', role: 'Your original avatar', color: '#83a58a', url: '/models/characters/omalucy.glb' },
+  { name: 'Businesswoman 02', short: 'Businesswoman', color: '#cf795a', url: '/models/characters/Business_Female_02.glb' },
+  { name: 'Businessman 01', short: 'Businessman', color: '#7786bc', url: '/models/characters/Business_Male_01.glb' },
+  { name: 'Omalucy', short: 'Omalucy', color: '#83a58a', url: '/models/characters/omalucy.glb' },
 ];
 
 export default function App() {
-  const [selected, setSelected] = useState(0), [started, setStarted] = useState(false), [placed, setPlaced] = useState(false), [message, setMessage] = useState(''), [supported, setSupported] = useState(null);
-  const host = useRef(null), api = useRef({});
+  const [selected, setSelected] = useState(-1);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  const [message, setMessage] = useState('');
   const [phone, setPhone] = useState(false);
+  const [supported, setSupported] = useState(null);
+  const video = useRef(null);
+  const stream = useRef(null);
+  const host = useRef(null);
+  const api = useRef({});
   const audio = useRef(null);
   const anim = useRef(null);
-  useEffect(() => { setSupported(Boolean(navigator.xr)); setPhone(/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth < 900)); audio.current = new Audio('/audio/greeting.mp3'); audio.current.preload = 'auto'; audio.current.addEventListener('error', () => console.error('Hello AR: /audio/greeting.mp3 could not be loaded')); return () => { audio.current?.pause(); }; }, []);
-  const playGreeting = () => { if (!audio.current) return; audio.current.pause(); audio.current.currentTime = 0; anim.current?.wave(); audio.current.play().catch(error => console.error('Hello AR greeting playback failed:', error)); };
-  const begin = async () => {
-    if (!phone) return;
-    if (!navigator.xr) { setMessage('Markerless AR is not available in this browser. Try Chrome on a supported Android phone.'); return; }
-    setMessage('Preparing AR…');
-    let THREE, ARButton, GLTFLoader;
-    try { [THREE, { ARButton }, { GLTFLoader }] = await Promise.all([import('three'), import('three/addons/webxr/ARButton.js'), import('three/addons/loaders/GLTFLoader.js')]); }
-    catch (error) { console.error('Hello AR could not load its AR engine', error); setMessage('Could not prepare AR. Please retry on a stable connection.'); return; }
-    setStarted(true); setMessage('Move your phone slowly to find the floor.');
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local'); host.current.appendChild(renderer.domElement);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2)); const light = new THREE.DirectionalLight(0xffffff, 2); light.position.set(1, 4, 2); scene.add(light);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(.12, .16, 32), new THREE.MeshBasicMaterial({ color: 0xb7f36b, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.matrixAutoUpdate = false; ring.visible = false; scene.add(ring);
-    const model = new THREE.Group(); scene.add(model); let mixer, actions = {}, hit, ref, loadToken = 0, pose=null;
-    const loadCharacter = index => { const token = ++loadToken; pose=null; model.clear(); mixer = null; actions = {}; new GLTFLoader().load(cast[index].url, gltf => { if (token !== loadToken) return; const root = gltf.scene; root.traverse(o=>{ if(o.isMesh){o.frustumCulled=false; if(o.material){o.material.side=THREE.DoubleSide; o.material.needsUpdate=true;}} }); root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root); const size=box.getSize(new THREE.Vector3()); const height=size.y || Math.max(size.x,size.z); root.scale.setScalar(1.68/height); root.position.set(-((box.min.x+box.max.x)/2),-box.min.y*1.68/height,-((box.min.z+box.max.z)/2)); model.add(root); mixer = new THREE.AnimationMixer(root); gltf.animations.forEach(c => actions[c.name.toLowerCase()] = mixer.clipAction(c)); const find=(...names)=>names.map(n=>root.getObjectByName(n)).find(Boolean); const fem=index<2; const bones={spine:find('Bip01 Spine','Spine'),chest:find('Bip01 Spine2','Spine02','Spine01'),shoulder:find(fem?'Bip01 R Clavicle':'RightShoulder'),upper:find(fem?'Bip01 R UpperArm':'RightArm'),fore:find(fem?'Bip01 R Forearm':'RightForeArm'),hand:find(fem?'Bip01 R Hand':'RightHand')}; const originals=Object.fromEntries(Object.entries(bones).filter(([,b])=>b).map(([k,b])=>[k,b.quaternion.clone()])); pose={bones,originals,waveUntil:0}; anim.current={wave:()=>{if(!pose)return; pose.waveUntil=performance.now()+2600;}}; console.info(`Hello AR rig ${cast[index].name}`,Object.fromEntries(Object.entries(bones).map(([k,b])=>[k,b?.name||'not found']))); }, undefined, error => { console.error(`Hello AR failed to load ${cast[index].url}`,error); setMessage(`Could not load ${cast[index].name}.`); }); };
-    loadCharacter(selected);
-    const button = ARButton.createButton(renderer, { requiredFeatures: ['hit-test'] }); button.style.display='none'; host.current.appendChild(button); button.click();
-    renderer.xr.addEventListener('sessionstart', async () => { const s = renderer.xr.getSession(); const viewer = await s.requestReferenceSpace('viewer'); hit = await s.requestHitTestSource({space:viewer}); ref = await s.requestReferenceSpace('local'); });
-    renderer.xr.addEventListener('sessionend', () => { hit = null; setStarted(false); setPlaced(false); });
-    const tap = () => { if (!renderer.xr.isPresenting || !ring.visible) return; model.position.setFromMatrixPosition(ring.matrix); model.quaternion.setFromRotationMatrix(ring.matrix); setPlaced(true); setMessage('Hi! Just testing this by Chioma.'); playGreeting(); };
-    renderer.domElement.addEventListener('pointerdown', tap); renderer.setAnimationLoop((_, frame) => { if(frame && hit && ref) { const results=frame.getHitTestResults(hit); if(results.length){ring.visible=true;ring.matrix.fromArray(results[0].getPose(ref).transform.matrix);} else ring.visible=false; } mixer?.update(.016); if(pose){const t=performance.now()/1000, waving=performance.now()<pose.waveUntil; const set=(key,euler)=>{const b=pose.bones[key],q=pose.originals[key]; if(b&&q)b.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...euler)));}; set('spine',[0,0,Math.sin(t*1.1)*.018]); set('chest',[Math.sin(t*1.6)*.012,0,Math.sin(t*.8)*.012]); set('shoulder',waving?[-.85,0,-.25]:[Math.sin(t*1.2)*.018,0,0]); set('upper',waving?[-1.05,0,-.28+Math.sin(t*9)*.12]:[Math.sin(t*1.3)*.02,0,0]); set('fore',waving?[0,0,Math.sin(t*9)*.25]:[0,0,0]); set('hand',waving?[0,0,Math.sin(t*9)*.12]:[0,0,0]);} renderer.render(scene,camera); });
-    api.current = {renderer, model, loadCharacter, cleanup:()=>{loadToken++;renderer.setAnimationLoop(null);renderer.domElement.removeEventListener('pointerdown',tap);renderer.xr.getSession()?.end();renderer.dispose();renderer.domElement.remove();}};
+
+  useEffect(() => {
+    setSupported(Boolean(navigator.xr));
+    setPhone(/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth < 900));
+    audio.current = new Audio('/audio/greeting.mp3');
+    audio.current.preload = 'auto';
+    return () => {
+      audio.current?.pause();
+      stream.current?.getTracks().forEach(track => track.stop());
+      api.current.cleanup?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (video.current && stream.current) video.current.srcObject = stream.current;
+  }, [cameraOpen]);
+
+  const stopPreview = () => {
+    stream.current?.getTracks().forEach(track => track.stop());
+    stream.current = null;
   };
-  const switchCharacter = delta => setSelected(i => (i + delta + cast.length) % cast.length);
-  useEffect(()=>{ if(started && api.current.loadCharacter) api.current.loadCharacter(selected); },[selected,started]);
-  useEffect(()=>()=>api.current.cleanup?.(),[]);
-  return <main className="app"><div className="scene" ref={host}/>{!phone ? <section className="welcome"><header><span className="brandmark">h.</span><span>HELLO AR</span><span className="live">ROOM, REIMAGINED</span></header><div className="hero"><div className="eyebrow">MADE FOR YOUR PHONE</div><h1>Make room<br/>for <em>hello.</em></h1><p>Hello AR is made for your phone. Open this experience on your mobile device to bring someone into your world.</p><img className="qr" alt="QR code linking to this Hello AR page" src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(location.href)}`}/><small className="hint">Scan with your phone camera</small></div><footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer></section>:!started ? <section className="welcome"><header><span className="brandmark">h.</span><span>HELLO AR</span><span className="live">ROOM, REIMAGINED</span></header><div className="hero"><div className="eyebrow">A LITTLE MAGIC, RIGHT HERE</div><h1>Make room<br/>for <em>hello.</em></h1><p>Meet someone new in your own space. Find a floor, tap once, and let the moment begin.</p><div className="preview"><div className="avatar" style={{'--tone':cast[selected].color}}>✦</div><div><b>{cast[selected].name}</b><small>{cast[selected].role}</small></div><button onClick={()=>switchCharacter(-1)} aria-label="Previous character">‹</button><button onClick={()=>switchCharacter(1)} aria-label="Next character">›</button></div><div className="dots">{cast.map((c,i)=><button key={c.name} className={i===selected?'active':''} onClick={()=>setSelected(i)} aria-label={`Choose ${c.name}`}/>)}</div><button className="start" onClick={begin}>Start AR <span>↗</span></button><small className="hint">Works in Chrome on compatible Android · HTTPS required</small>{supported===false&&<p className="notice">This browser does not offer WebXR AR. iPhone Safari cannot run this markerless experience.</p>}{message&&<p className="notice">{message}</p>}</div><footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer></section>:<><div className="ar-top"><span>HELLO AR</span><button onClick={()=>api.current.renderer?.xr.getSession()?.end()}>Exit</button></div><div className="tip">{placed?message:'Move slowly to scan the floor, then tap to place'}</div><div className="controls"><button onClick={()=>switchCharacter(1)}>Switch</button><button onClick={()=>setPlaced(false)}>Reposition</button><button onClick={()=>{setPlaced(false);api.current.model?.clear();audio.current?.pause();}}>Remove</button><button onClick={playGreeting}>Say hello</button></div></>}</main>;
+
+  const openCamera = async () => {
+    if (!phone) {
+      setMessage('Open Hello AR on your phone to use the camera.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMessage('Camera access is unavailable. Open this page in Chrome on your Android phone using HTTPS.');
+      return;
+    }
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      stream.current = media;
+      setCameraOpen(true);
+      setMessage('');
+    } catch (error) {
+      console.error('Hello AR camera permission failed', error);
+      setMessage(error.name === 'NotAllowedError' ? 'Allow camera access in your browser settings, then try again.' : 'Could not open the camera. Please try again.');
+    }
+  };
+
+  const playGreeting = () => {
+    if (!audio.current) return;
+    audio.current.pause();
+    audio.current.currentTime = 0;
+    anim.current?.wave();
+    audio.current.play().catch(error => console.error('Hello AR greeting playback failed:', error));
+  };
+
+  const enterAR = async () => {
+    if (!navigator.xr) {
+      setMessage('Live camera preview works here, but markerless AR needs Chrome on a compatible Android phone.');
+      return;
+    }
+    setMessage('Opening AR…');
+    stopPreview();
+    let THREE, ARButton, GLTFLoader;
+    try {
+      [THREE, { ARButton }, { GLTFLoader }] = await Promise.all([
+        import('three'),
+        import('three/addons/webxr/ARButton.js'),
+        import('three/addons/loaders/GLTFLoader.js'),
+      ]);
+    } catch (error) {
+      console.error('Hello AR could not load its AR engine', error);
+      setMessage('Could not prepare AR. Please try again.');
+      return;
+    }
+
+    setStarted(true);
+    setMessage('Move your phone slowly to find the floor.');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
+    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local');
+    host.current.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2));
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(1, 4, 2);
+    scene.add(light);
+
+    const ring = new THREE.Mesh(new THREE.RingGeometry(.12, .16, 32), new THREE.MeshBasicMaterial({ color: 0xb7f36b, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.matrixAutoUpdate = false;
+    ring.visible = false;
+    scene.add(ring);
+
+    const model = new THREE.Group();
+    scene.add(model);
+    let mixer, hit, ref, loadToken = 0, pose = null;
+
+    const loadCharacter = index => {
+      const token = ++loadToken;
+      pose = null;
+      model.clear();
+      mixer = null;
+      if (index < 0) return;
+      new GLTFLoader().load(cast[index].url, gltf => {
+        if (token !== loadToken) return;
+        const root = gltf.scene;
+        root.traverse(o => {
+          if (o.isMesh) {
+            o.frustumCulled = false;
+            if (o.material) { o.material.side = THREE.DoubleSide; o.material.needsUpdate = true; }
+          }
+        });
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(root);
+        const size = box.getSize(new THREE.Vector3());
+        const height = size.y || Math.max(size.x, size.z);
+        root.scale.setScalar(1.68 / height);
+        root.position.set(-((box.min.x + box.max.x) / 2), -box.min.y * 1.68 / height, -((box.min.z + box.max.z) / 2));
+        model.add(root);
+        mixer = new THREE.AnimationMixer(root);
+        const find = (...names) => names.map(n => root.getObjectByName(n)).find(Boolean);
+        const female = index === 0;
+        const bones = {
+          spine: find('Bip01 Spine', 'Spine'),
+          chest: find('Bip01 Spine2', 'Spine02', 'Spine01'),
+          shoulder: find(female ? 'Bip01 R Clavicle' : 'RightShoulder'),
+          upper: find(female ? 'Bip01 R UpperArm' : 'RightArm'),
+          fore: find(female ? 'Bip01 R Forearm' : 'RightForeArm'),
+          hand: find(female ? 'Bip01 R Hand' : 'RightHand'),
+        };
+        const originals = Object.fromEntries(Object.entries(bones).filter(([, b]) => b).map(([k, b]) => [k, b.quaternion.clone()]));
+        pose = { bones, originals, waveUntil: 0 };
+        anim.current = { wave: () => { if (pose) pose.waveUntil = performance.now() + 2600; } };
+      }, undefined, error => {
+        console.error('Hello AR character failed to load', error);
+        setMessage('Could not load this character. Please try another.');
+      });
+    };
+
+    loadCharacter(selected);
+    const button = ARButton.createButton(renderer, { requiredFeatures: ['hit-test'] });
+    button.style.display = 'none';
+    host.current.appendChild(button);
+    button.click();
+
+    renderer.xr.addEventListener('sessionstart', async () => {
+      const session = renderer.xr.getSession();
+      const viewer = await session.requestReferenceSpace('viewer');
+      hit = await session.requestHitTestSource({ space: viewer });
+      ref = await session.requestReferenceSpace('local');
+    });
+    renderer.xr.addEventListener('sessionend', () => {
+      hit = null;
+      setStarted(false);
+      setPlaced(false);
+      setCameraOpen(false);
+      setMessage('');
+    });
+
+    const tap = () => {
+      if (!renderer.xr.isPresenting || !ring.visible) return;
+      model.position.setFromMatrixPosition(ring.matrix);
+      model.quaternion.setFromRotationMatrix(ring.matrix);
+      setPlaced(true);
+      if (selected >= 0) {
+        setMessage('Hi! Just testing this by Chioma.');
+        playGreeting();
+      } else {
+        setMessage('Choose a character to say hello.');
+      }
+    };
+    renderer.domElement.addEventListener('pointerdown', tap);
+    renderer.setAnimationLoop((_, frame) => {
+      if (frame && hit && ref) {
+        const results = frame.getHitTestResults(hit);
+        if (results.length) { ring.visible = true; ring.matrix.fromArray(results[0].getPose(ref).transform.matrix); }
+        else ring.visible = false;
+      }
+      mixer?.update(.016);
+      if (pose) {
+        const t = performance.now() / 1000;
+        const waving = performance.now() < pose.waveUntil;
+        const set = (key, euler) => {
+          const bone = pose.bones[key], original = pose.originals[key];
+          if (bone && original) bone.quaternion.copy(original).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...euler)));
+        };
+        set('spine', [0, 0, Math.sin(t * 1.1) * .018]);
+        set('chest', [Math.sin(t * 1.6) * .012, 0, Math.sin(t * .8) * .012]);
+        set('shoulder', waving ? [-.85, 0, -.25] : [Math.sin(t * 1.2) * .018, 0, 0]);
+        set('upper', waving ? [-1.05, 0, -.28 + Math.sin(t * 9) * .12] : [Math.sin(t * 1.3) * .02, 0, 0]);
+        set('fore', waving ? [0, 0, Math.sin(t * 9) * .25] : [0, 0, 0]);
+        set('hand', waving ? [0, 0, Math.sin(t * 9) * .12] : [0, 0, 0]);
+      }
+      renderer.render(scene, camera);
+    });
+
+    api.current = {
+      renderer, model, loadCharacter,
+      cleanup: () => {
+        loadToken++;
+        renderer.setAnimationLoop(null);
+        renderer.domElement.removeEventListener('pointerdown', tap);
+        renderer.xr.getSession()?.end();
+        renderer.dispose();
+        renderer.domElement.remove();
+      },
+    };
+  };
+
+  const chooseCharacter = index => {
+    setSelected(index);
+    if (started && api.current.loadCharacter) api.current.loadCharacter(index);
+  };
+
+  return (
+    <main className="app">
+      <div className="scene" ref={host} />
+      {!phone ? (
+        <section className="welcome">
+          <header><span className="brandmark">h.</span><span>HELLO AR</span><span className="live">MADE FOR MOBILE</span></header>
+          <div className="hero compact">
+            <h1>Make room<br />for <em>hello.</em></h1>
+            <p>Open on your phone to begin.</p>
+            <img className="qr" alt="QR code to open Hello AR on your phone" src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.href)}`} />
+            <small className="hint">Scan to open on your phone</small>
+          </div>
+          <footer>HELLO AR <span>01 / 03</span></footer>
+        </section>
+      ) : !cameraOpen && !started ? (
+        <section className="welcome mobile-welcome">
+          <header><span className="brandmark">h.</span><span>HELLO AR</span><span className="live">YOUR SPACE, REIMAGINED</span></header>
+          <div className="hero compact">
+            <h1>Make room<br />for <em>hello.</em></h1>
+            <button className="start" onClick={openCamera}>Hello AR <span>↗</span></button>
+            {message && <small className="notice">{message}</small>}
+          </div>
+          <footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer>
+        </section>
+      ) : cameraOpen && !started ? (
+        <section className="camera-page">
+          <header className="camera-header">
+            <button className="back" onClick={() => { stopPreview(); setCameraOpen(false); setMessage(''); }}>‹</button>
+            <span className="brandmark">h.</span><b>HELLO AR</b>
+            <span className="live">CAMERA READY</span>
+          </header>
+          <div className="camera-frame">
+            <video ref={video} autoPlay muted playsInline />
+            <div className="camera-overlay"><span>Point your camera at the floor</span><span className="camera-dot" /></div>
+          </div>
+          <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
+          <div className="character-picker" role="group" aria-label="Choose an AR character">
+            <button className={selected === -1 ? 'character-card selected' : 'character-card'} onClick={() => chooseCharacter(-1)}>
+              <span className="character-avatar none-avatar">−</span><b>None</b>
+            </button>
+            {cast.map((character, index) => (
+              <button key={character.name} className={selected === index ? 'character-card selected' : 'character-card'} onClick={() => chooseCharacter(index)}>
+                <span className="character-avatar" style={{ '--tone': character.color }}>✦</span><b>{character.name}</b>
+              </button>
+            ))}
+          </div>
+          <div className="camera-actions">
+            {message && <small className="notice">{message}</small>}
+            <button className="start" onClick={enterAR}>Place in AR <span>↗</span></button>
+            <small className="hint">AR placement requires a compatible Android phone.</small>
+          </div>
+        </section>
+      ) : (
+        <>
+          <div className="ar-top"><span>HELLO AR</span><button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit</button></div>
+          <div className="tip">{placed ? message : 'Move slowly to find a surface, then tap to place'}</div>
+          <div className="controls">
+            <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
+            <button onClick={() => setPlaced(false)}>Reposition</button>
+            <button onClick={() => { setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
+            <button onClick={playGreeting}>Say hello</button>
+          </div>
+        </>
+      )}
+    </main>
+  );
 }
