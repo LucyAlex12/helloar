@@ -10,3 +10,11 @@
 .inline-controls button{font-size:11px;padding:11px 13px;background:#252d25;color:#fff}
 .camera-actions{position:relative;z-index:3;padding-bottom:env(safe-area-inset-bottom)}
 .camera-frame.ar-active video{visibility:hidden}
+
+.character-live-preview{background:transparent;z-index:1}
+.character-live-preview canvas{position:absolute;inset:0;width:100%!important;height:100%!important;background:transparent}
+.camera-frame video{z-index:0}
+.camera-overlay{z-index:3}
+.camera-actions .inline-controls{position:relative;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:4px 0 8px}
+.camera-actions .inline-controls button{position:relative;background:#252d25;color:#fff;border:0;border-radius:18px;padding:11px 12px;font-size:11px;white-space:nowrap}
+.camera-actions{margin-top:auto}
