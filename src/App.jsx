@@ -78,16 +78,36 @@ export default function App() {
     }
     setMessage('Opening AR…');
     stopPreview();
-    let THREE, ARButton, GLTFLoader;
+
+    // requestSession must be called directly from the user's tap, before any
+    // dynamic imports or other awaited work can consume transient activation.
+    let sessionError = null;
+    let sessionPromise;
     try {
-      [THREE, { ARButton }, { GLTFLoader }] = await Promise.all([
+      sessionPromise = navigator.xr.requestSession('immersive-ar', {
+        requiredFeatures: ['hit-test'],
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: document.querySelector('.app') },
+      }).catch(error => { sessionError = error; return null; });
+    } catch (error) {
+      console.error('Hello AR session request failed', error);
+      setMessage('This phone or browser could not start AR. Use Chrome on a supported Android phone.');
+      return;
+    }
+
+    let THREE, GLTFLoader, session;
+    try {
+      [THREE, { GLTFLoader }] = await Promise.all([
         import('three'),
-        import('three/addons/webxr/ARButton.js'),
         import('three/addons/loaders/GLTFLoader.js'),
       ]);
+      session = await sessionPromise;
+      if (!session) throw sessionError || new Error('AR session was not granted');
     } catch (error) {
-      console.error('Hello AR could not load its AR engine', error);
-      setMessage('Could not prepare AR. Please try again.');
+      console.error('Hello AR could not prepare its AR session', error);
+      setMessage(error?.name === 'NotSupportedError'
+        ? 'This device does not support the required AR features.'
+        : 'Could not start AR. Check Chrome camera and motion permissions, then try again.');
       return;
     }
 
@@ -160,10 +180,7 @@ export default function App() {
     };
 
     loadCharacter(selected);
-    const button = ARButton.createButton(renderer, { requiredFeatures: ['hit-test'] });
-    button.style.display = 'none';
-    host.current.appendChild(button);
-    button.click();
+    renderer.domElement.style.pointerEvents = 'auto';
 
     renderer.xr.addEventListener('sessionstart', async () => {
       const session = renderer.xr.getSession();
@@ -178,6 +195,20 @@ export default function App() {
       setCameraOpen(false);
       setMessage('');
     });
+
+    // The session was requested synchronously in the original button gesture.
+    // Attach it only after all lifecycle listeners are registered.
+    try {
+      await renderer.xr.setSession(session);
+    } catch (error) {
+      console.error('Hello AR could not attach the AR session', error);
+      await session.end().catch(() => {});
+      setStarted(false);
+      setMessage('Could not enter AR mode on this device. Please try Chrome on Android.');
+      renderer.dispose();
+      renderer.domElement.remove();
+      return;
+    }
 
     const tap = () => {
       if (!renderer.xr.isPresenting || !ring.visible) return;
