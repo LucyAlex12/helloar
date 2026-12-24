@@ -15,7 +15,9 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [phone, setPhone] = useState(false);
   const [supported, setSupported] = useState(null);
+  const [previewStatus, setPreviewStatus] = useState('');
   const video = useRef(null);
+  const previewHost = useRef(null);
   const stream = useRef(null);
   const host = useRef(null);
   const api = useRef({});
@@ -37,6 +39,92 @@ export default function App() {
   useEffect(() => {
     if (video.current && stream.current) video.current.srcObject = stream.current;
   }, [cameraOpen]);
+
+  // Load the selected character directly over the live camera preview.
+  // This is only a lightweight preview; the AR session loads its own model later.
+  useEffect(() => {
+    if (!cameraOpen || selected < 0 || !previewHost.current) {
+      setPreviewStatus('');
+      return;
+    }
+    let cancelled = false;
+    let renderer, root;
+    let resize;
+    const host = previewHost.current;
+    setPreviewStatus('Loading character…');
+    (async () => {
+      try {
+        const [THREE, { GLTFLoader }] = await Promise.all([
+          import('three'),
+          import('three/addons/loaders/GLTFLoader.js'),
+        ]);
+        if (cancelled) return;
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(34, 1, 0.01, 30);
+        camera.position.set(0, 1.05, 4.2);
+        camera.lookAt(0, 0.9, 0);
+        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setClearColor(0x000000, 0);
+        host.appendChild(renderer.domElement);
+        const hemi = new THREE.HemisphereLight(0xffffff, 0x777777, 2.2);
+        scene.add(hemi);
+        const key = new THREE.DirectionalLight(0xffffff, 2.2);
+        key.position.set(2, 4, 3);
+        scene.add(key);
+        resize = () => {
+          const w = host.clientWidth || 1, h = host.clientHeight || 1;
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+        };
+        resize();
+        new GLTFLoader().load(cast[selected].url, gltf => {
+          if (cancelled) return;
+          root = gltf.scene;
+          root.traverse(o => {
+            if (o.isMesh) {
+              o.frustumCulled = false;
+              if (o.material) { o.material.side = THREE.DoubleSide; o.material.needsUpdate = true; }
+            }
+          });
+          root.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(root);
+          const size = bounds.getSize(new THREE.Vector3());
+          const height = size.y || Math.max(size.x, size.z) || 1;
+          root.scale.setScalar(1.65 / height);
+          root.position.set(-((bounds.min.x + bounds.max.x) / 2) * 1.65 / height,
+            -bounds.min.y * 1.65 / height,
+            -((bounds.min.z + bounds.max.z) / 2) * 1.65 / height);
+          scene.add(root);
+          setPreviewStatus('');
+        }, undefined, error => {
+          console.error('Hello AR preview model failed to load', error);
+          if (!cancelled) setPreviewStatus('Could not load this character');
+        });
+        renderer.setAnimationLoop(() => {
+          if (root) root.rotation.y = Math.sin(performance.now() * 0.00045) * 0.12;
+          renderer.render(scene, camera);
+        });
+      } catch (error) {
+        console.error('Hello AR preview could not start', error);
+        if (!cancelled) setPreviewStatus('Preview unavailable on this device');
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (renderer) {
+        renderer.setAnimationLoop(null);
+        renderer.dispose();
+        renderer.domElement.remove();
+      }
+      if (root) root.traverse(o => {
+        o.geometry?.dispose();
+        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+        else o.material?.dispose();
+      });
+    };
+  }, [cameraOpen, selected]);
 
   const stopPreview = () => {
     stream.current?.getTracks().forEach(track => track.stop());
@@ -298,6 +386,8 @@ export default function App() {
           </header>
           <div className="camera-frame">
             <video ref={video} autoPlay muted playsInline />
+            {selected >= 0 && <div className="character-live-preview" ref={previewHost} aria-label="Selected character preview">{previewStatus && <span>{previewStatus}</span>}</div>}
+            {selected < 0 && <div className="character-live-preview empty-preview">Choose a character to preview</div> }
             <div className="camera-overlay"><span>Point your camera at the floor</span><span className="camera-dot" /></div>
           </div>
           <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
