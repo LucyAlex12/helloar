@@ -46,3 +46,17 @@ jobs:
           git commit -m "Publish Hello AR site"
           git fetch origin cloudflare-deploy || true
           git push --force origin HEAD:refs/heads/cloudflare-deploy
+      - name: Smoke test live Cloudflare site
+        run: |
+          set -e
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 5 https://helloar.helloar.workers.dev/ -o /tmp/helloar-index.html
+          grep -q 'assets/index-' /tmp/helloar-index.html
+          JS_PATH=$(grep -oE 'src="[^"]+\.js"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
+          CSS_PATH=$(grep -oE 'href="[^"]+\.css"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
+          curl --fail --silent --show-error --location "https://helloar.helloar.workers.dev$JS_PATH" -o /dev/null
+          curl --fail --silent --show-error --location "https://helloar.helloar.workers.dev$CSS_PATH" -o /dev/null
+          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/models/characters/Business_Female_02.glb -o /dev/null
+          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/models/characters/Business_Male_01.glb -o /dev/null
+          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/models/characters/omalucy.glb -o /dev/null
+          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/audio/greeting.mp3 -o /dev/null
+          echo "Live site, JS, CSS, all 3 models and greeting audio returned HTTP 200."
