@@ -44,7 +44,7 @@ export default function App() {
   // One persistent WebGL renderer for the entire character picker.
   const previewApi = useRef({});
   useEffect(() => {
-    if (!cameraOpen || started || !previewHost.current) return;
+    if (!cameraOpen || !previewHost.current) return;
     let cancelled = false;
     let renderer, THREE, scene, camera, resizeHandler;
     (async () => {
@@ -74,7 +74,7 @@ export default function App() {
         resizeHandler();
         previewApi.current = { THREE, scene, renderer, camera, model: null, token: 0 };
         setPreviewReady(true);
-        renderer.setAnimationLoop(() => renderer.render(scene, camera));
+        renderer.setAnimationLoop(() => { if (!started) renderer.render(scene, camera); });
         window.addEventListener('resize', resizeHandler);
       } catch (error) {
         console.error('Preview renderer failed', error);
@@ -100,7 +100,7 @@ export default function App() {
       previewApi.current = {};
       setPreviewReady(false);
     };
-  }, [cameraOpen, started]);
+  }, [cameraOpen]);
 
   useEffect(() => {
     const api = previewApi.current;
