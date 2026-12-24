@@ -54,9 +54,10 @@ export default function App() {
     setPreviewStatus('Loading character…');
     (async () => {
       try {
-        const [THREE, { GLTFLoader }] = await Promise.all([
+        const [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
           import('three'),
           import('three/addons/loaders/GLTFLoader.js'),
+          import('three/addons/libs/meshopt_decoder.module.js'),
         ]);
         if (cancelled) return;
         const scene = new THREE.Scene();
@@ -79,7 +80,9 @@ export default function App() {
           camera.updateProjectionMatrix();
         };
         resize();
-        new GLTFLoader().load(cast[selected].url, gltf => {
+        const previewLoader = new GLTFLoader();
+        previewLoader.setMeshoptDecoder(MeshoptDecoder);
+        previewLoader.load(cast[selected].url, gltf => {
           if (cancelled) return;
           root = gltf.scene;
           root.traverse(o => {
@@ -185,9 +188,10 @@ export default function App() {
 
     let THREE, GLTFLoader, session;
     try {
-      [THREE, { GLTFLoader }] = await Promise.all([
+      [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
         import('three'),
         import('three/addons/loaders/GLTFLoader.js'),
+        import('three/addons/libs/meshopt_decoder.module.js'),
       ]);
       session = await sessionPromise;
       if (!session) throw sessionError || new Error('AR session was not granted');
@@ -231,7 +235,9 @@ export default function App() {
       model.clear();
       mixer = null;
       if (index < 0) return;
-      new GLTFLoader().load(cast[index].url, gltf => {
+      const arLoader = new GLTFLoader();
+      arLoader.setMeshoptDecoder(MeshoptDecoder);
+      arLoader.load(cast[index].url, gltf => {
         if (token !== loadToken) return;
         const root = gltf.scene;
         root.traverse(o => {
