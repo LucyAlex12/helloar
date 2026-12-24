@@ -130,33 +130,42 @@ export default function App() {
         if (cancelled || token !== api.token) return;
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
-        loader.load(cast[selected].url, gltf => {
-          if (cancelled || token !== api.token) return;
-          const root = gltf.scene;
-          root.traverse(o => {
-            if (o.isMesh && o.material) {
-              o.frustumCulled = false;
-              o.material.side = api.THREE.DoubleSide;
-              o.material.needsUpdate = true;
-            }
-          });
-          root.updateMatrixWorld(true);
-          const bounds = new api.THREE.Box3().setFromObject(root);
-          const size = bounds.getSize(new api.THREE.Vector3());
-          const height = size.y || Math.max(size.x, size.z) || 1;
-          const scale = 1.55 / height;
-          root.scale.setScalar(scale);
-          root.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
-          api.scene.add(root);
-          api.model = root;
-          setPreviewStatus('');
-        }, undefined, error => {
-          console.error('Preview model failed', error);
-          if (!cancelled && token === api.token) setPreviewStatus('Could not load this character');
+        // Wait for the WASM decoder to finish initialising before parsing GLB data.
+        await MeshoptDecoder.ready;
+        if (cancelled || token !== api.token) return;
+        const response = await fetch(cast[selected].url, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Model request failed: HTTP ${response.status}`);
+        const modelBuffer = await response.arrayBuffer();
+        if (modelBuffer.byteLength < 20) throw new Error('Model file is empty or truncated');
+        const magic = new DataView(modelBuffer).getUint32(0, true);
+        if (magic !== 0x46546c67) throw new Error('Model URL did not return a GLB file');
+        const gltf = await loader.parseAsync(modelBuffer, new URL('.', location.href).href);
+        if (cancelled || token !== api.token) return;
+        const root = gltf.scene;
+        root.traverse(o => {
+          if (o.isMesh) {
+            o.frustumCulled = false;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.filter(Boolean).forEach(material => {
+              material.side = api.THREE.DoubleSide;
+              material.needsUpdate = true;
+            });
+          }
         });
+        root.updateMatrixWorld(true);
+        const bounds = new api.THREE.Box3().setFromObject(root);
+        const size = bounds.getSize(new api.THREE.Vector3());
+        const height = size.y || Math.max(size.x, size.z) || 1;
+        const scale = 1.55 / height;
+        root.scale.setScalar(scale);
+        root.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
+        api.scene.add(root);
+        api.model = root;
+        api.renderer.render(api.scene, api.camera);
+        setPreviewStatus('');
       } catch (error) {
         console.error('Preview loader failed', error);
-        if (!cancelled && token === api.token) setPreviewStatus('3D preview unavailable');
+        if (!cancelled && token === api.token) setPreviewStatus(error?.message || '3D preview unavailable');
       }
     })();
     return () => { cancelled = true; };
