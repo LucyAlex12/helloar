@@ -2,9 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import './App.css';
 
 const cast = [
-  { name: 'Businesswoman 02', short: 'Businesswoman', color: '#cf795a', url: '/models/characters/Business_Female_02.glb' },
-  { name: 'Businessman 01', short: 'Businessman', color: '#7786bc', url: '/models/characters/Business_Male_01.glb' },
-  { name: 'Omalucy', short: 'Omalucy', color: '#83a58a', url: '/models/characters/omalucy.glb' },
+  { name: 'Businesswoman 02', short: 'Businesswoman', color: '#cf795a', url: 'https://raw.githubusercontent.com/LucyAlex12/helloar/main/public/models/characters/Business_Female_02.glb' },
+  { name: 'Businessman 01', short: 'Businessman', color: '#7786bc', url: 'https://raw.githubusercontent.com/LucyAlex12/helloar/main/public/models/characters/Business_Male_01.glb' },
+  { name: 'Omalucy', short: 'Omalucy', color: '#83a58a', url: 'https://raw.githubusercontent.com/LucyAlex12/helloar/main/public/models/characters/omalucy.glb' },
 ];
 
 export default function App() {
@@ -25,7 +25,7 @@ export default function App() {
   useEffect(() => {
     setSupported(Boolean(navigator.xr));
     setPhone(/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth < 900));
-    audio.current = new Audio('/audio/greeting.mp3');
+    audio.current = new Audio('https://raw.githubusercontent.com/LucyAlex12/helloar/main/public/audio/greeting.mp3');
     audio.current.preload = 'auto';
     return () => {
       audio.current?.pause();
