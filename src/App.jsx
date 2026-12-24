@@ -99,8 +99,8 @@ export default function App() {
           scene.add(root);
           setPreviewStatus('');
         }, undefined, error => {
-          console.error('Hello AR preview model failed to load', error);
-          if (!cancelled) setPreviewStatus('Could not load this character');
+          console.error('Hello AR preview model failed to load', { error, url: cast[selected].url });
+          if (!cancelled) setPreviewStatus(`Model load failed: ${error?.message || error?.type || 'unknown error'}`);
         });
         renderer.setAnimationLoop(() => {
           if (root) root.rotation.y = Math.sin(performance.now() * 0.00045) * 0.12;
