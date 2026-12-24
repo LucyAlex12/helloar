@@ -38,7 +38,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (video.current && stream.current) video.current.srcObject = stream.current;
+    if (video.current && stream.current) {
+      video.current.srcObject = stream.current;
+      video.current.play().catch(error => console.warn('Camera video play blocked', error));
+    }
   }, [cameraOpen]);
 
   // One persistent WebGL renderer for the entire character picker.
@@ -176,6 +179,23 @@ export default function App() {
     stream.current = null;
   };
 
+  const resumeCamera = async () => {
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      stream.current = media;
+      if (video.current) {
+        video.current.srcObject = media;
+        await video.current.play().catch(() => {});
+      }
+    } catch (error) {
+      console.error('Camera preview could not resume', error);
+      setMessage('Camera preview could not resume. Reload and allow camera access.');
+    }
+  };
+
   const openCamera = async () => {
     if (!phone) {
       setMessage('Open Hello AR on your phone to use the camera.');
@@ -224,7 +244,8 @@ export default function App() {
       }).catch(error => { sessionError = error; return null; });
     } catch (error) {
       console.error('Hello AR session request failed', error);
-      setMessage('This phone or browser could not start AR. Use Chrome on a supported Android phone.');
+      setMessage('AR session could not start. Your browser allows camera access, but this phone may not support ARCore hit-testing.');
+      await resumeCamera();
       return;
     }
 
@@ -240,8 +261,9 @@ export default function App() {
     } catch (error) {
       console.error('Hello AR could not prepare its AR session', error);
       setMessage(error?.name === 'NotSupportedError'
-        ? 'This device does not support the required AR features.'
-        : 'Could not start AR. Check Chrome camera and motion permissions, then try again.');
+        ? 'This phone/browser does not support AR hit-testing (ARCore). Camera permission alone is not enough.'
+        : `AR could not start: ${error?.name || 'Unknown error'}. Camera preview has been restored.`);
+      await resumeCamera();
       return;
     }
 
@@ -345,9 +367,10 @@ export default function App() {
       console.error('Hello AR could not attach the AR session', error);
       await session.end().catch(() => {});
       setStarted(false);
-      setMessage('Could not enter AR mode on this device. Please try Chrome on Android.');
+      setMessage('Could not enter AR mode. Camera preview has been restored.');
       renderer.dispose();
       renderer.domElement.remove();
+      await resumeCamera();
       return;
     }
 
@@ -455,13 +478,15 @@ export default function App() {
           </div>
           <div className="camera-actions">
             {message && <small className="notice">{message}</small>}
-            {started ? <div className="controls inline-controls">
+            <div className="controls inline-controls">
+              {!started && <button onClick={enterAR}>Start AR</button>}
               <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
-              <button onClick={() => setPlaced(false)}>Reposition</button>
+              <button onClick={() => { setPlaced(false); if (started) api.current.model?.clear(); }}>Reposition</button>
               <button onClick={() => { setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
               <button onClick={playGreeting}>Say hello</button>
-              <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>
-            </div> : <small className="hint">Choose a character, then tap the camera view to start AR.</small>}
+              {started && <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>}
+            </div>
+            {!started && <small className="hint">Choose a character, preview it here, then start AR.</small>}
           </div>
         </section>
       ) : (
