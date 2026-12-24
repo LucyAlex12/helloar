@@ -40,93 +40,123 @@ export default function App() {
     if (video.current && stream.current) video.current.srcObject = stream.current;
   }, [cameraOpen]);
 
-  // Load the selected character directly over the live camera preview.
-  // This is only a lightweight preview; the AR session loads its own model later.
+  // One persistent WebGL renderer for the entire character picker.
+  const previewApi = useRef({});
   useEffect(() => {
-    if (!cameraOpen || selected < 0 || !previewHost.current) {
-      setPreviewStatus('');
-      return;
-    }
+    if (!cameraOpen || !previewHost.current) return;
     let cancelled = false;
-    let renderer, root;
-    let resize;
-    const host = previewHost.current;
-    setPreviewStatus('Loading character…');
+    let renderer, THREE, scene, camera, resizeHandler;
     (async () => {
       try {
-        const [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
-          import('three'),
-          import('three/addons/loaders/GLTFLoader.js'),
-          import('three/addons/libs/meshopt_decoder.module.js'),
-        ]);
+        THREE = await import('three');
         if (cancelled) return;
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(34, 1, 0.01, 30);
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(34, 1, 0.01, 30);
         camera.position.set(0, 1.05, 4.2);
         camera.lookAt(0, 0.9, 0);
-        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
         renderer.setClearColor(0x000000, 0);
-        host.appendChild(renderer.domElement);
-        const hemi = new THREE.HemisphereLight(0xffffff, 0x777777, 2.2);
-        scene.add(hemi);
+        previewHost.current.appendChild(renderer.domElement);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
         const key = new THREE.DirectionalLight(0xffffff, 2.2);
         key.position.set(2, 4, 3);
         scene.add(key);
-        resize = () => {
-          const w = host.clientWidth || 1, h = host.clientHeight || 1;
+        resizeHandler = () => {
+          if (!renderer || !camera || !previewHost.current) return;
+          const w = previewHost.current.clientWidth || 1;
+          const h = previewHost.current.clientHeight || 1;
           renderer.setSize(w, h, false);
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
         };
-        resize();
-        const previewLoader = new GLTFLoader();
-        previewLoader.setMeshoptDecoder(MeshoptDecoder);
-        previewLoader.load(cast[selected].url, gltf => {
-          if (cancelled) return;
-          root = gltf.scene;
-          root.traverse(o => {
-            if (o.isMesh) {
-              o.frustumCulled = false;
-              if (o.material) { o.material.side = THREE.DoubleSide; o.material.needsUpdate = true; }
-            }
-          });
-          root.updateMatrixWorld(true);
-          const bounds = new THREE.Box3().setFromObject(root);
-          const size = bounds.getSize(new THREE.Vector3());
-          const height = size.y || Math.max(size.x, size.z) || 1;
-          root.scale.setScalar(1.65 / height);
-          root.position.set(-((bounds.min.x + bounds.max.x) / 2) * 1.65 / height,
-            -bounds.min.y * 1.65 / height,
-            -((bounds.min.z + bounds.max.z) / 2) * 1.65 / height);
-          scene.add(root);
-          setPreviewStatus('');
-        }, undefined, error => {
-          console.error('Hello AR preview model failed to load', { error, url: cast[selected].url });
-          if (!cancelled) setPreviewStatus(`Model load failed: ${error?.message || error?.type || 'unknown error'}`);
-        });
-        renderer.setAnimationLoop(() => {
-          if (root) root.rotation.y = Math.sin(performance.now() * 0.00045) * 0.12;
-          renderer.render(scene, camera);
-        });
+        resizeHandler();
+        previewApi.current = { THREE, scene, renderer, camera, model: null, token: 0 };
+        renderer.setAnimationLoop(() => renderer.render(scene, camera));
+        window.addEventListener('resize', resizeHandler);
       } catch (error) {
-        console.error('Hello AR preview could not start', error);
-        if (!cancelled) setPreviewStatus('Preview unavailable on this device');
+        console.error('Preview renderer failed', error);
+        if (!cancelled) setPreviewStatus('3D preview unavailable');
       }
     })();
     return () => {
       cancelled = true;
-      if (renderer) {
-        renderer.setAnimationLoop(null);
-        renderer.dispose();
-        renderer.domElement.remove();
+      window.removeEventListener('resize', resizeHandler);
+      const api = previewApi.current;
+      api.token++;
+      if (api.model) {
+        api.scene.remove(api.model);
+        api.model.traverse(o => {
+          o.geometry?.dispose();
+          if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+          else o.material?.dispose();
+        });
       }
-      if (root) root.traverse(o => {
+      renderer?.setAnimationLoop(null);
+      renderer?.dispose();
+      renderer?.domElement.remove();
+      previewApi.current = {};
+    };
+  }, [cameraOpen]);
+
+  useEffect(() => {
+    const api = previewApi.current;
+    if (!cameraOpen || !api.renderer || !api.THREE) return;
+    const token = ++api.token;
+    if (api.model) {
+      api.scene.remove(api.model);
+      api.model.traverse(o => {
         o.geometry?.dispose();
         if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
         else o.material?.dispose();
       });
-    };
+      api.model = null;
+    }
+    if (selected < 0) {
+      setPreviewStatus('Choose a character to preview');
+      return;
+    }
+    let cancelled = false;
+    setPreviewStatus('Loading character…');
+    (async () => {
+      try {
+        const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+          import('three/addons/loaders/GLTFLoader.js'),
+          import('three/addons/libs/meshopt_decoder.module.js'),
+        ]);
+        if (cancelled || token !== api.token) return;
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.load(cast[selected].url, gltf => {
+          if (cancelled || token !== api.token) return;
+          const root = gltf.scene;
+          root.traverse(o => {
+            if (o.isMesh && o.material) {
+              o.frustumCulled = false;
+              o.material.side = api.THREE.DoubleSide;
+              o.material.needsUpdate = true;
+            }
+          });
+          root.updateMatrixWorld(true);
+          const bounds = new api.THREE.Box3().setFromObject(root);
+          const size = bounds.getSize(new api.THREE.Vector3());
+          const height = size.y || Math.max(size.x, size.z) || 1;
+          const scale = 1.55 / height;
+          root.scale.setScalar(scale);
+          root.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
+          api.scene.add(root);
+          api.model = root;
+          setPreviewStatus('');
+        }, undefined, error => {
+          console.error('Preview model failed', error);
+          if (!cancelled && token === api.token) setPreviewStatus('Could not load this character');
+        });
+      } catch (error) {
+        console.error('Preview loader failed', error);
+        if (!cancelled && token === api.token) setPreviewStatus('3D preview unavailable');
+      }
+    })();
+    return () => { cancelled = true; };
   }, [cameraOpen, selected]);
 
   const stopPreview = () => {
@@ -383,18 +413,17 @@ export default function App() {
           </div>
           <footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer>
         </section>
-      ) : cameraOpen && !started ? (
+      ) : cameraOpen ? (
         <section className="camera-page">
           <header className="camera-header">
             <button className="back" onClick={() => { stopPreview(); setCameraOpen(false); setMessage(''); }}>‹</button>
             <span className="brandmark">h.</span><b>HELLO AR</b>
             <span className="live">CAMERA READY</span>
           </header>
-          <div className="camera-frame">
+          <div className={started ? "camera-frame ar-active" : "camera-frame"} onClick={() => { if (!started) enterAR(); }}>
             <video ref={video} autoPlay muted playsInline />
-            {selected >= 0 && <div className="character-live-preview" ref={previewHost} aria-label="Selected character preview">{previewStatus && <span>{previewStatus}</span>}</div>}
-            {selected < 0 && <div className="character-live-preview empty-preview">Choose a character to preview</div> }
-            <div className="camera-overlay"><span>Point your camera at the floor</span><span className="camera-dot" /></div>
+            <div className="character-live-preview" ref={previewHost} aria-label="Selected character preview">{previewStatus && <span>{previewStatus}</span>}</div>
+            <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Tap camera to start AR · point at the floor"}</span><span className="camera-dot" /></div>
           </div>
           <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
           <div className="character-picker" role="group" aria-label="Choose an AR character">
@@ -409,8 +438,13 @@ export default function App() {
           </div>
           <div className="camera-actions">
             {message && <small className="notice">{message}</small>}
-            <button className="start" onClick={enterAR}>Place in AR <span>↗</span></button>
-            <small className="hint">AR placement requires a compatible Android phone.</small>
+            {started ? <div className="controls inline-controls">
+              <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
+              <button onClick={() => setPlaced(false)}>Reposition</button>
+              <button onClick={() => { setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
+              <button onClick={playGreeting}>Say hello</button>
+              <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>
+            </div> : <small className="hint">Choose a character, then tap the camera view to start AR.</small>}
           </div>
         </section>
       ) : (
