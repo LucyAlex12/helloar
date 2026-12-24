@@ -44,7 +44,7 @@ export default function App() {
   // One persistent WebGL renderer for the entire character picker.
   const previewApi = useRef({});
   useEffect(() => {
-    if (!cameraOpen || !previewHost.current) return;
+    if (!cameraOpen || started || !previewHost.current) return;
     let cancelled = false;
     let renderer, THREE, scene, camera, resizeHandler;
     (async () => {
@@ -100,11 +100,11 @@ export default function App() {
       previewApi.current = {};
       setPreviewReady(false);
     };
-  }, [cameraOpen]);
+  }, [cameraOpen, started]);
 
   useEffect(() => {
     const api = previewApi.current;
-    if (!cameraOpen || !previewReady || !api.renderer || !api.THREE) return;
+    if (!cameraOpen || started || !previewReady || !api.renderer || !api.THREE) return;
     const token = ++api.token;
     if (api.model) {
       api.scene.remove(api.model);
@@ -160,7 +160,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [cameraOpen, previewReady, selected]);
+  }, [cameraOpen, previewReady, selected, started]);
 
   const stopPreview = () => {
     stream.current?.getTracks().forEach(track => track.stop());
