@@ -16,6 +16,7 @@ export default function App() {
   const [phone, setPhone] = useState(false);
   const [supported, setSupported] = useState(null);
   const [previewStatus, setPreviewStatus] = useState('');
+  const [previewReady, setPreviewReady] = useState(false);
   const video = useRef(null);
   const previewHost = useRef(null);
   const stream = useRef(null);
@@ -72,6 +73,7 @@ export default function App() {
         };
         resizeHandler();
         previewApi.current = { THREE, scene, renderer, camera, model: null, token: 0 };
+        setPreviewReady(true);
         renderer.setAnimationLoop(() => renderer.render(scene, camera));
         window.addEventListener('resize', resizeHandler);
       } catch (error) {
@@ -96,12 +98,13 @@ export default function App() {
       renderer?.dispose();
       renderer?.domElement.remove();
       previewApi.current = {};
+      setPreviewReady(false);
     };
   }, [cameraOpen]);
 
   useEffect(() => {
     const api = previewApi.current;
-    if (!cameraOpen || !api.renderer || !api.THREE) return;
+    if (!cameraOpen || !previewReady || !api.renderer || !api.THREE) return;
     const token = ++api.token;
     if (api.model) {
       api.scene.remove(api.model);
@@ -157,7 +160,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [cameraOpen, selected]);
+  }, [cameraOpen, previewReady, selected]);
 
   const stopPreview = () => {
     stream.current?.getTracks().forEach(track => track.stop());
@@ -316,8 +319,13 @@ export default function App() {
       hit = null;
       setStarted(false);
       setPlaced(false);
-      setCameraOpen(false);
+      setCameraOpen(true);
       setMessage('');
+      if (navigator.mediaDevices?.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } })
+          .then(media => { stream.current = media; if (video.current) video.current.srcObject = media; })
+          .catch(error => console.warn('Could not resume camera preview after AR', error));
+      }
     });
 
     // The session was requested synchronously in the original button gesture.
