@@ -38,9 +38,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan cloudflare-deploy
-          git rm -rf . || true
+          git clean -fdx
           cp -R /tmp/helloar-site/. .
           touch .nojekyll
           git add -A
           git commit -m "Publish Hello AR site"
-          git push --force origin cloudflare-deploy
+          git fetch origin cloudflare-deploy || true
+          git push --force origin HEAD:refs/heads/cloudflare-deploy
