@@ -24,6 +24,13 @@ jobs:
         run: npm ci
       - name: Build production app
         run: npm run build
+      - name: Upload production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: helloar-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish production files for the fallback host
         run: |
           mkdir -p /tmp/helloar-site
@@ -37,10 +44,3 @@ jobs:
           git add -A
           git commit -m "Publish Hello AR site"
           git push --force origin cloudflare-deploy
-      - name: Upload production build
-        uses: actions/upload-artifact@v4
-        with:
-          name: helloar-dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
