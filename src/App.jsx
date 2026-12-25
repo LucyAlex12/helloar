@@ -429,7 +429,6 @@ export default function App() {
           <div className="camera-actions">
             {message && <small className="notice">{message}</small>}
             <div className="controls inline-controls">
-              {!started && <button onClick={enterAR}>Start AR</button>}
               <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
               <button onClick={() => { animatePreview('reposition'); setPlaced(false); if (started) api.current.model?.clear(); }}>Reposition</button>
               <button onClick={() => { animatePreview('remove'); setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
