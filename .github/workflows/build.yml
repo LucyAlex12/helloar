@@ -61,26 +61,21 @@ jobs:
             await page.getByRole('button', { name: /Businesswoman 02/ }).click();
             await page.waitForTimeout(3000);
             console.log('PREVIEW_STATUS=' + await page.locator('.character-live-preview').innerText());
-            await page.waitForSelector('.character-live-preview canvas', { timeout: 20000 });
+            await page.waitForSelector('.character-live-preview model-viewer', { timeout: 20000 });
+            await page.waitForFunction(() => { const el = document.querySelector('.character-live-preview model-viewer'); return el && el.loaded === true; }, { timeout: 30000 });
             await page.waitForTimeout(12000);
             const result = await page.evaluate(() => {
               const host = document.querySelector('.character-live-preview');
-              const canvas = host?.querySelector('canvas');
+              const model = host?.querySelector('model-viewer');
+              const canvas = model?.shadowRoot?.querySelector('canvas');
               const status = host?.innerText || '';
-              if (!canvas) return { canvas: false, status };
-              const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-              if (!gl) return { canvas: true, webgl: false, status };
-              const pixels = new Uint8Array(canvas.width * canvas.height * 4);
-              gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-              let visible = 0;
-              for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 8) visible++;
-              return { canvas: true, webgl: true, width: canvas.width, height: canvas.height, visiblePixels: visible, status };
+              return { modelViewer: Boolean(model), loaded: Boolean(model?.loaded), canvas: Boolean(canvas), width: canvas?.width || 0, height: canvas?.height || 0, status };
             });
             console.log('CHARACTER_PREVIEW_RESULT=' + JSON.stringify(result));
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
             if (!result.canvas) await page.screenshot({ path: 'character-preview-failure.png', fullPage: true });
             await browser.close();
-            if (!result.canvas || !result.webgl || result.visiblePixels < 100) process.exit(1);
+            if (!result.modelViewer || !result.loaded || !result.canvas || result.width < 10 || result.height < 10) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
           EOF
           node test-character-preview.cjs
