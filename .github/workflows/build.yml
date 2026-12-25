@@ -68,11 +68,11 @@ jobs:
               const host = document.querySelector('.character-live-preview');
               const canvas = host?.querySelector('.character-preview-canvas canvas');
               const status = host?.innerText || '';
-              return { rendererMounted: Boolean(canvas), loaded: Boolean(canvas), width: canvas?.width || 0, height: canvas?.height || 0, status };
+              return { rendererMounted: Boolean(canvas), loaded: host?.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', canvas: Boolean(canvas), width: canvas?.width || 0, height: canvas?.height || 0, status };
             });
             console.log('CHARACTER_PREVIEW_RESULT=' + JSON.stringify(result));
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
-            if (!result.canvas) await page.screenshot({ path: 'character-preview-failure.png', fullPage: true });
+            if (!result.canvas || !result.loaded) await page.screenshot({ path: 'character-preview-failure.png', fullPage: true });
             await browser.close();
             if (!result.rendererMounted || !result.loaded || !result.canvas || result.width < 10 || result.height < 10) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
