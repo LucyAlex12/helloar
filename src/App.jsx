@@ -45,127 +45,84 @@ export default function App() {
     }
   }, [cameraOpen]);
 
-  // One persistent WebGL renderer for the entire character picker.
+  // One renderer owns both the selected character and its live preview.
+  // Rebuild only when the page, selected character, or AR session lifecycle changes.
   const previewApi = useRef({});
   useEffect(() => {
-    console.log('[HelloAR] preview renderer effect', { cameraOpen, hasHost: Boolean(previewHost.current) });
     if (!cameraOpen) return;
     let cancelled = false;
-    let renderer, THREE, scene, camera, resizeHandler;
+    let renderer, scene, camera, root = null, resizeHandler;
+    const disposeObject = object => {
+      if (!object) return;
+      object.traverse(o => {
+        o.geometry?.dispose();
+        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+        else o.material?.dispose();
+      });
+    };
     (async () => {
       try {
+        setPreviewStatus('Preparing character preview…');
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (cancelled) return;
-        console.log('[HelloAR] preview host after paint', Boolean(previewHost.current));
-        if (!previewHost.current) throw new Error('Character preview container was not mounted');
-        setPreviewStatus('Preparing 3D character preview…');
-        THREE = await import('three');
+        const host = previewHost.current;
+        if (!host) throw new Error('Preview window did not mount');
+        const THREE = await import('three');
         if (cancelled) return;
         scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(34, 1, 0.01, 30);
-        camera.position.set(0, 0.85, 3.2);
-        camera.lookAt(0, 0.78, 0);
+        camera = new THREE.PerspectiveCamera(34, 1, 0.01, 100);
         renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.setClearColor(0x000000, 0);
-        if (!previewHost.current) throw new Error('Character preview container disappeared');
-        previewHost.current.appendChild(renderer.domElement);
-        console.log('[HelloAR] preview WebGL canvas attached');
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
-        const key = new THREE.DirectionalLight(0xffffff, 2.2);
+        host.appendChild(renderer.domElement);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.4));
+        const key = new THREE.DirectionalLight(0xffffff, 2.5);
         key.position.set(2, 4, 3);
         scene.add(key);
         resizeHandler = () => {
-          if (!renderer || !camera || !previewHost.current) return;
-          const w = previewHost.current.clientWidth || 1;
-          const h = previewHost.current.clientHeight || 1;
+          if (!renderer || !camera) return;
+          const w = host.clientWidth || 1, h = host.clientHeight || 1;
           renderer.setSize(w, h, false);
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
         };
         resizeHandler();
-        previewApi.current = { THREE, scene, renderer, camera, model: null, token: 0 };
-        setPreviewReady(true);
-        renderer.setAnimationLoop(() => { if (!started) renderer.render(scene, camera); });
         window.addEventListener('resize', resizeHandler);
-      } catch (error) {
-        console.error('Preview renderer failed', error);
-        if (!cancelled) setPreviewStatus(`3D preview unavailable: ${error?.message || 'renderer error'}`);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      window.removeEventListener('resize', resizeHandler);
-      const api = previewApi.current;
-      api.token++;
-      if (api.model) {
-        api.scene.remove(api.model);
-        api.model.traverse(o => {
-          o.geometry?.dispose();
-          if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-          else o.material?.dispose();
-        });
-      }
-      renderer?.setAnimationLoop(null);
-      renderer?.dispose();
-      renderer?.domElement.remove();
-      previewApi.current = {};
-      setPreviewReady(false);
-    };
-  }, [cameraOpen, previewEpoch]);
+        previewApi.current = { THREE, scene, renderer, camera, model: null, token: 0 };
+        renderer.setAnimationLoop(() => renderer.render(scene, camera));
 
-  useEffect(() => {
-    const api = previewApi.current;
-    if (!cameraOpen || started || !previewReady || !api.renderer || !api.THREE) return;
-    const token = ++api.token;
-    if (api.model) {
-      api.scene.remove(api.model);
-      api.model.traverse(o => {
-        o.geometry?.dispose();
-        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-        else o.material?.dispose();
-      });
-      api.model = null;
-    }
-    if (selected < 0) {
-      setPreviewStatus('Choose a character to preview');
-      return;
-    }
-    let cancelled = false;
-    setPreviewStatus('Loading character…');
-    (async () => {
-      try {
+        if (selected < 0) {
+          setPreviewStatus('Choose a character to preview');
+          return;
+        }
+        setPreviewStatus('Loading ' + cast[selected].name + '…');
         const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
           import('three/addons/loaders/GLTFLoader.js'),
           import('three/addons/libs/meshopt_decoder.module.js'),
         ]);
-        if (cancelled || token !== api.token) return;
+        if (cancelled) return;
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
-        // GLTFLoader handles GLB fetching, Meshopt decompression and embedded WebP
-        // textures together. Using loadAsync avoids manually parsing a buffer with
-        // an incorrect base path on mobile browsers.
         await MeshoptDecoder.ready;
-        if (cancelled || token !== api.token) return;
+        if (cancelled) return;
         const gltf = await loader.loadAsync(new URL(cast[selected].url, location.origin).href);
-        if (cancelled || token !== api.token) return;
-        const root = gltf.scene;
+        if (cancelled) { disposeObject(gltf.scene); return; }
+        root = gltf.scene;
         root.traverse(o => {
-          if (o.isMesh) {
-            o.frustumCulled = false;
-            const mats = Array.isArray(o.material) ? o.material : [o.material];
-            mats.filter(Boolean).forEach(material => {
-              material.side = api.THREE.DoubleSide;
-              material.needsUpdate = true;
-            });
-          }
+          if (!o.isMesh) return;
+          o.frustumCulled = false;
+          const materials = Array.isArray(o.material) ? o.material : [o.material];
+          materials.filter(Boolean).forEach(material => {
+            material.side = THREE.DoubleSide;
+            material.needsUpdate = true;
+          });
         });
         root.updateMatrixWorld(true);
-        const bounds = new api.THREE.Box3().setFromObject(root);
-        const size = bounds.getSize(new api.THREE.Vector3());
+        const bounds = new THREE.Box3().setFromObject(root);
+        const size = bounds.getSize(new THREE.Vector3());
         const height = size.y || Math.max(size.x, size.z) || 1;
-        if (!Number.isFinite(height) || height <= 0) throw new Error('Character model has invalid dimensions');
+        if (!Number.isFinite(height) || height <= 0) throw new Error('Model has invalid dimensions');
         const scale = 1.5 / height;
         root.scale.setScalar(scale);
         root.position.set(
@@ -173,32 +130,35 @@ export default function App() {
           -bounds.min.y * scale,
           -((bounds.min.z + bounds.max.z) / 2) * scale
         );
-        // Fit the full character inside the portrait camera preview.
-        const fittedBounds = new api.THREE.Box3().setFromObject(root);
-        const fittedSize = fittedBounds.getSize(new api.THREE.Vector3());
-        const aspect = Math.max(0.45, (previewHost.current?.clientWidth || 1) / (previewHost.current?.clientHeight || 1));
-        const vFov = api.camera.fov * Math.PI / 180;
-        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
-        const distance = Math.max(
-          fittedSize.y / (2 * Math.tan(vFov / 2)),
-          fittedSize.x / (2 * Math.tan(hFov / 2))
-        ) * 1.22;
-        api.camera.position.set(0, fittedSize.y * 0.52, Math.max(2.2, distance));
-        api.camera.lookAt(0, fittedSize.y * 0.48, 0);
-        api.camera.near = 0.01;
-        api.camera.far = Math.max(30, distance * 5);
-        api.camera.updateProjectionMatrix();
-        api.scene.add(root);
-        api.model = root;
-        api.renderer.render(api.scene, api.camera);
+        const fitted = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+        const aspect = Math.max(0.45, (host.clientWidth || 1) / (host.clientHeight || 1));
+        const vfov = camera.fov * Math.PI / 180;
+        const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+        const distance = Math.max(fitted.y / (2 * Math.tan(vfov / 2)), fitted.x / (2 * Math.tan(hfov / 2))) * 1.18;
+        camera.position.set(0, fitted.y * 0.52, Math.max(2.2, distance));
+        camera.lookAt(0, fitted.y * 0.48, 0);
+        camera.near = 0.01;
+        camera.far = Math.max(100, distance * 5);
+        camera.updateProjectionMatrix();
+        scene.add(root);
+        previewApi.current.model = root;
+        renderer.render(scene, camera);
         setPreviewStatus('');
       } catch (error) {
-        console.error('Preview loader failed', error);
-        if (!cancelled && token === api.token) setPreviewStatus(error?.message || '3D preview unavailable');
+        console.error('[HelloAR] character preview failed', error);
+        if (!cancelled) setPreviewStatus('Character preview error: ' + (error?.message || 'unknown error'));
       }
     })();
-    return () => { cancelled = true; };
-  }, [cameraOpen, previewReady, selected, started]);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('resize', resizeHandler);
+      renderer?.setAnimationLoop(null);
+      disposeObject(root);
+      renderer?.dispose();
+      renderer?.domElement.remove();
+      if (previewApi.current.renderer === renderer) previewApi.current = {};
+    };
+  }, [cameraOpen, previewEpoch, selected]);
 
   const disposePreviewRenderer = () => {
     const current = previewApi.current;
