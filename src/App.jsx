@@ -154,6 +154,7 @@ export default function App() {
     if (!audio.current) return;
     audio.current.pause();
     audio.current.currentTime = 0;
+    animatePreview('wave');
     anim.current?.wave();
     audio.current.play().catch(error => console.error('Hello AR greeting playback failed:', error));
   };
