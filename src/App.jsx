@@ -35,9 +35,22 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
           model.updateMatrixWorld(true);
           const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),height=size.y||1,scale=1.72/height;
           model.scale.setScalar(scale);model.position.set(-((bounds.min.x+bounds.max.x)/2)*scale,-bounds.min.y*scale,-((bounds.min.z+bounds.max.z)/2)*scale);scene.add(model);
+          // These GLBs contain no embedded animation clips. Build a small procedural
+          // arm rig from their actual Bip01 / Mixamo-style bone names instead.
           const armBones=[];
-          model.traverse(o=>{if(!o.isBone)return;const n=o.name.toLowerCase().replace(/[^a-z0-9]/g,'');if(/(upperarm|arm|clavicle|shoulder)/.test(n)&&/(right|r$|bip01r)/.test(n))armBones.push({bone:o,base:o.quaternion.clone()});});
-          rig={arms:armBones,baseRotation:model.rotation.y,turnY:0,turnX:0,action:'idle',until:0,start:performance.now(),bounce:0,spin:0};
+          model.traverse(o=>{
+            if(!o.isBone)return;
+            const raw=o.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+            const side=/(left|bip01l)/.test(raw)?'left':/(right|bip01r)/.test(raw)?'right':null;
+            if(!side)return;
+            let segment=null;
+            if(/clavicle|shoulder/.test(raw))segment='shoulder';
+            else if(/upperarm|leftarm|rightarm/.test(raw))segment='upper';
+            else if(/forearm/.test(raw))segment='fore';
+            else if(/hand$/.test(raw))segment='hand';
+            if(segment)armBones.push({bone:o,base:o.quaternion.clone(),side,segment});
+          });
+          rig={arms:armBones,baseRotation:model.rotation.y,turnY:0,turnX:0,action:'idle',until:0,start:performance.now()};
           element.dataset.modelLoaded='true';onReady?.(true);
         },undefined,error=>{console.error('Preview GLB load failed',error);element.dataset.modelLoaded='false';onReady?.(false);});
         camera.position.set(0,.92,3.7);camera.lookAt(0,.88,0);
@@ -46,9 +59,29 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
             const active=now<rig.until,phase=(now-(rig.until-2200))/1000;
             model.position.y=Math.sin(t*1.4)*.012+(active?Math.abs(Math.sin(phase*5))*.09:0);
             model.rotation.y=rig.baseRotation+rig.turnY; model.rotation.x=rig.turnX;
-            const wave=rig.action==='wave'&&active, dance=rig.action==='dance'&&active, jump=rig.action==='jump'&&active;
-            model.rotation.z=(dance?Math.sin(t*9)*.10:0)+(rig.action==='react'&&active?Math.sin(t*18)*.045:0);
-            rig.arms.forEach(({bone,base},i)=>{const sign=i%2===0?1:-1;let z=0;if(wave)z=sign*.95+Math.sin(t*10)*.16;if(dance)z=sign*.45+Math.sin(t*7+i)*.28;if(jump)z=sign*.75;if(rig.action==='react'&&active)z=sign*.55;bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,z)));});
+            const wave=rig.action==='wave'&&active, dance=rig.action==='dance'&&active, jump=rig.action==='jump'&&active, react=rig.action==='react'&&active;
+            model.rotation.z=(dance?Math.sin(t*9)*.10:0)+(react?Math.sin(t*18)*.045:0);
+            rig.arms.forEach(({bone,base,side,segment})=>{
+              const sign=side==='right'?-1:1;
+              let z=segment==='shoulder'?.10:segment==='upper'?sign*.68:segment==='fore'?sign*-.10:0;
+              let x=0;
+              if(wave&&side==='right'){
+                if(segment==='shoulder')z=sign*1.05;
+                if(segment==='upper')z=sign*1.22;
+                if(segment==='fore'){z=sign*-.42;x=Math.sin(t*10)*.38;}
+                if(segment==='hand')x=Math.sin(t*10)*.18;
+              } else if(dance){
+                if(segment==='upper')z=sign*(.72+Math.sin(t*7+(side==='right'?0:Math.PI))*.35);
+                if(segment==='fore')x=Math.sin(t*7+(side==='right'?0:Math.PI))*.35;
+              } else if(jump){
+                if(segment==='upper')z=sign*1.12;
+                if(segment==='fore')z=sign*-.28;
+              } else if(react){
+                if(segment==='upper')z=sign*.95;
+                if(segment==='fore')x=.25;
+              }
+              bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z)));
+            });
             if(!active){rig.action='idle';model.rotation.z=Math.sin(t*1.1)*.012;}
           }
           renderer.render(scene,camera);
