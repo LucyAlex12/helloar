@@ -45,12 +45,14 @@ function CharacterPreview({ character, onReady }) {
           model.scale.setScalar(scale);
           model.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
           scene.add(model); camera.position.set(0, 0.92, 3.7); camera.lookAt(0, 0.88, 0);
+          element.dataset.modelLoaded = 'true';
           onReady?.(true);
-        }, undefined, error => { console.error('Preview GLB load failed', error); onReady?.(false); });
+        }, undefined, error => { console.error('Preview GLB load failed', error); element.dataset.modelLoaded = 'false'; onReady?.(false); });
         const draw = () => { if (disposed) return; frame = requestAnimationFrame(draw); if (model) model.rotation.y = Math.sin(performance.now() * 0.00025) * 0.08; renderer.render(scene, camera); };
         draw();
       } catch (error) { console.error('Preview renderer failed', error); onReady?.(false); }
     };
+    element.dataset.modelLoaded = 'false';
     onReady?.(false); start();
     return () => {
       disposed = true; cancelAnimationFrame(frame); observer?.disconnect();
