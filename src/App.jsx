@@ -57,10 +57,11 @@ export default function App() {
         if (cancelled) return;
         scene = new THREE.Scene();
         camera = new THREE.PerspectiveCamera(34, 1, 0.01, 30);
-        camera.position.set(0, 1.05, 4.2);
-        camera.lookAt(0, 0.9, 0);
+        camera.position.set(0, 0.95, 3.4);
+        camera.lookAt(0, 0.82, 0);
         renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.setClearColor(0x000000, 0);
         previewHost.current.appendChild(renderer.domElement);
         scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
@@ -134,16 +135,12 @@ export default function App() {
         if (cancelled || token !== api.token) return;
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
-        // Wait for the WASM decoder to finish initialising before parsing GLB data.
+        // GLTFLoader handles GLB fetching, Meshopt decompression and embedded WebP
+        // textures together. Using loadAsync avoids manually parsing a buffer with
+        // an incorrect base path on mobile browsers.
         await MeshoptDecoder.ready;
         if (cancelled || token !== api.token) return;
-        const response = await fetch(cast[selected].url, { cache: 'no-store' });
-        if (!response.ok) throw new Error(`Model request failed: HTTP ${response.status}`);
-        const modelBuffer = await response.arrayBuffer();
-        if (modelBuffer.byteLength < 20) throw new Error('Model file is empty or truncated');
-        const magic = new DataView(modelBuffer).getUint32(0, true);
-        if (magic !== 0x46546c67) throw new Error('Model URL did not return a GLB file');
-        const gltf = await loader.parseAsync(modelBuffer, new URL('.', location.href).href);
+        const gltf = await loader.loadAsync(new URL(cast[selected].url, location.origin).href);
         if (cancelled || token !== api.token) return;
         const root = gltf.scene;
         root.traverse(o => {
@@ -160,9 +157,14 @@ export default function App() {
         const bounds = new api.THREE.Box3().setFromObject(root);
         const size = bounds.getSize(new api.THREE.Vector3());
         const height = size.y || Math.max(size.x, size.z) || 1;
+        if (!Number.isFinite(height) || height <= 0) throw new Error('Character model has invalid dimensions');
         const scale = 1.55 / height;
         root.scale.setScalar(scale);
-        root.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
+        root.position.set(
+          -((bounds.min.x + bounds.max.x) / 2) * scale,
+          -bounds.min.y * scale,
+          -((bounds.min.z + bounds.max.z) / 2) * scale
+        );
         api.scene.add(root);
         api.model = root;
         api.renderer.render(api.scene, api.camera);
