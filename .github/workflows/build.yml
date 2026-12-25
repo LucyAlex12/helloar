@@ -53,7 +53,11 @@ jobs:
             page.on('pageerror', e => errors.push(e.message));
             page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
             await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
+            await page.waitForTimeout(1000);
+            console.log('INITIAL_UA=' + await page.evaluate(() => navigator.userAgent));
             await page.getByRole('button', { name: /Hello AR/ }).click();
+            await page.waitForTimeout(2000);
+            console.log('AFTER_CLICK_TEXT=' + await page.locator('body').innerText());
             await page.waitForSelector('.character-live-preview canvas', { timeout: 20000 });
             await page.waitForTimeout(12000);
             const result = await page.evaluate(() => {
@@ -71,6 +75,7 @@ jobs:
             });
             console.log('CHARACTER_PREVIEW_RESULT=' + JSON.stringify(result));
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
+            if (!result.canvas) await page.screenshot({ path: 'character-preview-failure.png', fullPage: true });
             await browser.close();
             if (!result.canvas || !result.webgl || result.visiblePixels < 100) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
