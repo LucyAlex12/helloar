@@ -86,8 +86,8 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
           }
           renderer.render(scene,camera);
         };draw();
-        const onAction=e=>{if(!rig)return;rig.action=e.detail.action;rig.until=performance.now()+(e.detail.action==='wave'?2600:1800);};
-        const onTurn=e=>{if(!rig)return;rig.turnY+=e.detail.dx*.012;rig.turnX=Math.max(-.25,Math.min(.25,rig.turnX+e.detail.dy*.004));};
+        const onAction=e=>{if(!rig)return;rig.action=e.detail.action;rig.until=performance.now()+(e.detail.action==='wave'?2600:1800);element.dataset.activeAction=e.detail.action;};
+        const onTurn=e=>{if(!rig)return;rig.turnY+=e.detail.dx*.012;rig.turnX=Math.max(-.25,Math.min(.25,rig.turnX+e.detail.dy*.004));element.dataset.turnY=String(rig.turnY);};
         element.addEventListener('character-action',onAction);element.addEventListener('character-turn',onTurn);
         element._removeCharacterAction=()=>{element.removeEventListener('character-action',onAction);element.removeEventListener('character-turn',onTurn);};
       }catch(error){console.error('Preview renderer failed',error);onReady?.(false);}
