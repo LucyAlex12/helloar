@@ -48,11 +48,15 @@ export default function App() {
   // One persistent WebGL renderer for the entire character picker.
   const previewApi = useRef({});
   useEffect(() => {
-    if (!cameraOpen || !previewHost.current) return;
+    if (!cameraOpen) return;
     let cancelled = false;
     let renderer, THREE, scene, camera, resizeHandler;
     (async () => {
       try {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (cancelled) return;
+        if (!previewHost.current) throw new Error('Character preview container was not mounted');
+        setPreviewStatus('Preparing 3D character preview…');
         THREE = await import('three');
         if (cancelled) return;
         scene = new THREE.Scene();
@@ -63,6 +67,7 @@ export default function App() {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.setClearColor(0x000000, 0);
+        if (!previewHost.current) throw new Error('Character preview container disappeared');
         previewHost.current.appendChild(renderer.domElement);
         scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
         const key = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -83,7 +88,7 @@ export default function App() {
         window.addEventListener('resize', resizeHandler);
       } catch (error) {
         console.error('Preview renderer failed', error);
-        if (!cancelled) setPreviewStatus('3D preview unavailable');
+        if (!cancelled) setPreviewStatus(`3D preview unavailable: ${error?.message || 'renderer error'}`);
       }
     })();
     return () => {
