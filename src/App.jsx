@@ -37,7 +37,7 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
           model.scale.setScalar(scale);model.position.set(-((bounds.min.x+bounds.max.x)/2)*scale,-bounds.min.y*scale,-((bounds.min.z+bounds.max.z)/2)*scale);scene.add(model);
           const armBones=[];
           model.traverse(o=>{if(!o.isBone)return;const n=o.name.toLowerCase().replace(/[^a-z0-9]/g,'');if(/(upperarm|arm|clavicle|shoulder)/.test(n)&&/(right|r$|bip01r)/.test(n))armBones.push({bone:o,base:o.quaternion.clone()});});
-          rig={arms:armBones,baseRotation:model.rotation.y,action:'idle',until:0,start:performance.now(),bounce:0,spin:0};
+          rig={arms:armBones,baseRotation:model.rotation.y,turnY:0,turnX:0,action:'idle',until:0,start:performance.now(),bounce:0,spin:0};
           element.dataset.modelLoaded='true';onReady?.(true);
         },undefined,error=>{console.error('Preview GLB load failed',error);element.dataset.modelLoaded='false';onReady?.(false);});
         camera.position.set(0,.92,3.7);camera.lookAt(0,.88,0);
@@ -45,7 +45,7 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
           if(model&&rig){
             const active=now<rig.until,phase=(now-(rig.until-2200))/1000;
             model.position.y=Math.sin(t*1.4)*.012+(active?Math.abs(Math.sin(phase*5))*.09:0);
-            model.rotation.y+=0;
+            model.rotation.y=rig.baseRotation+rig.turnY; model.rotation.x=rig.turnX;
             const wave=rig.action==='wave'&&active, dance=rig.action==='dance'&&active, jump=rig.action==='jump'&&active;
             model.rotation.z=(dance?Math.sin(t*9)*.10:0)+(rig.action==='react'&&active?Math.sin(t*18)*.045:0);
             rig.arms.forEach(({bone,base},i)=>{const sign=i%2===0?1:-1;let z=0;if(wave)z=sign*.95+Math.sin(t*10)*.16;if(dance)z=sign*.45+Math.sin(t*7+i)*.28;if(jump)z=sign*.75;if(rig.action==='react'&&active)z=sign*.55;bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,z)));});
@@ -54,7 +54,9 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
           renderer.render(scene,camera);
         };draw();
         const onAction=e=>{if(!rig)return;rig.action=e.detail.action;rig.until=performance.now()+(e.detail.action==='wave'?2600:1800);};
-        element.addEventListener('character-action',onAction);element._removeCharacterAction=()=>element.removeEventListener('character-action',onAction);
+        const onTurn=e=>{if(!rig)return;rig.turnY+=e.detail.dx*.012;rig.turnX=Math.max(-.25,Math.min(.25,rig.turnX+e.detail.dy*.004));};
+        element.addEventListener('character-action',onAction);element.addEventListener('character-turn',onTurn);
+        element._removeCharacterAction=()=>{element.removeEventListener('character-action',onAction);element.removeEventListener('character-turn',onTurn);};
       }catch(error){console.error('Preview renderer failed',error);onReady?.(false);}
     };
     element.dataset.modelLoaded='false';onReady?.(false);start();
