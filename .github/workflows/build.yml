@@ -43,38 +43,50 @@ jobs:
           (async () => {
             const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-webgl','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] });
             const page = await browser.newPage({
-              viewport: { width: 390, height: 844 },
-              deviceScaleFactor: 1,
-              isMobile: true,
-              hasTouch: true,
+              viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
               userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
             });
             const errors = [];
             page.on('pageerror', e => errors.push(e.message));
             page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
             await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
-            await page.waitForTimeout(1000);
-            console.log('INITIAL_UA=' + await page.evaluate(() => navigator.userAgent));
             await page.getByRole('button', { name: /Hello AR/ }).click();
-            await page.waitForTimeout(2000);
-            console.log('AFTER_CLICK_TEXT=' + await page.locator('body').innerText());
             await page.getByRole('button', { name: /Businesswoman 02/ }).click();
-            await page.waitForTimeout(3000);
-            console.log('PREVIEW_STATUS=' + await page.locator('.character-live-preview').innerText());
-            await page.waitForSelector('.character-preview-canvas canvas', { timeout: 20000 });
-            await page.waitForFunction(() => { const c = document.querySelector('.character-preview-canvas canvas'); return c && c.width > 10 && c.height > 10; }, { timeout: 30000 });
-            await page.waitForTimeout(12000);
+            await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', { timeout: 30000 });
+            const models = [];
+            for (const name of ['Businessman 01', 'Omalucy']) {
+              await page.getByRole('button', { name: new RegExp(name) }).click();
+              await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', { timeout: 30000 });
+              models.push(name + ':loaded');
+            }
+            await page.getByRole('button', { name: /Businesswoman 02/ }).click();
+            await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', { timeout: 30000 });
+            await page.getByRole('button', { name: 'Wave', exact: true }).click();
+            await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.activeAction === 'wave', { timeout: 5000 });
+            const surface = page.locator('.character-preview-canvas');
+            const rect = await surface.boundingBox();
+            await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(rect.x + rect.width / 2 + 70, rect.y + rect.height / 2 + 12, { steps: 5 });
+            await page.mouse.up();
+            await page.waitForFunction(() => Math.abs(Number(document.querySelector('.character-preview-canvas')?.dataset.turnY || 0)) > 0.1, { timeout: 5000 });
             const result = await page.evaluate(() => {
-              const host = document.querySelector('.character-live-preview');
-              const canvas = host?.querySelector('.character-preview-canvas canvas');
-              const status = host?.innerText || '';
-              return { rendererMounted: Boolean(canvas), loaded: host?.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', canvas: Boolean(canvas), width: canvas?.width || 0, height: canvas?.height || 0, status };
+              const host = document.querySelector('.character-preview-canvas');
+              return {
+                modelLoaded: host?.dataset.modelLoaded === 'true',
+                canvas: Boolean(host?.querySelector('canvas')),
+                canvasWidth: host?.querySelector('canvas')?.width || 0,
+                waveTriggered: host?.dataset.activeAction === 'wave',
+                dragRotated: Math.abs(Number(host?.dataset.turnY || 0)) > 0.1,
+                startARRemoved: !Array.from(document.querySelectorAll('button')).some(b => /Start AR/i.test(b.innerText))
+              };
             });
-            console.log('CHARACTER_PREVIEW_RESULT=' + JSON.stringify(result));
+            console.log('MODELS_TESTED=' + JSON.stringify(['Businesswoman 02:loaded', ...models]));
+            console.log('INTERACTION_RESULT=' + JSON.stringify(result));
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
-            if (!result.canvas || !result.loaded) await page.screenshot({ path: 'character-preview-failure.png', fullPage: true });
+            await page.screenshot({ path: 'helloar-mobile-preview.png', fullPage: true });
             await browser.close();
-            if (!result.rendererMounted || !result.loaded || !result.canvas || result.width < 10 || result.height < 10) process.exit(1);
+            if (!result.modelLoaded || !result.canvas || result.canvasWidth < 10 || !result.waveTriggered || !result.dragRotated || !result.startARRemoved || errors.length) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
           EOF
           node test-character-preview.cjs
