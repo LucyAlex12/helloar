@@ -38,7 +38,7 @@ jobs:
             if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
-          cat > /tmp/test-character-preview.cjs <<'EOF'
+          cat > test-character-preview.cjs <<'EOF'
           const { chromium } = require('playwright');
           (async () => {
             const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-webgl','--use-gl=angle','--use-angle=swiftshader'] });
@@ -75,7 +75,8 @@ jobs:
             if (!result.canvas || !result.webgl || result.visiblePixels < 100) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
           EOF
-          node /tmp/test-character-preview.cjs
+          node test-character-preview.cjs
+          rm -f test-character-preview.cjs
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
