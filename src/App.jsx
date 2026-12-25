@@ -48,6 +48,7 @@ export default function App() {
   // One persistent WebGL renderer for the entire character picker.
   const previewApi = useRef({});
   useEffect(() => {
+    console.log('[HelloAR] preview renderer effect', { cameraOpen, hasHost: Boolean(previewHost.current) });
     if (!cameraOpen) return;
     let cancelled = false;
     let renderer, THREE, scene, camera, resizeHandler;
@@ -55,6 +56,7 @@ export default function App() {
       try {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (cancelled) return;
+        console.log('[HelloAR] preview host after paint', Boolean(previewHost.current));
         if (!previewHost.current) throw new Error('Character preview container was not mounted');
         setPreviewStatus('Preparing 3D character preview…');
         THREE = await import('three');
@@ -69,6 +71,7 @@ export default function App() {
         renderer.setClearColor(0x000000, 0);
         if (!previewHost.current) throw new Error('Character preview container disappeared');
         previewHost.current.appendChild(renderer.domElement);
+        console.log('[HelloAR] preview WebGL canvas attached');
         scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
         const key = new THREE.DirectionalLight(0xffffff, 2.2);
         key.position.set(2, 4, 3);
