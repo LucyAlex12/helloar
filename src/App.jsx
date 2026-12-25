@@ -113,7 +113,9 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
 
 export default function App() {
   const [selected, setSelected] = useState(0);
-  const [previewAction, setPreviewAction] = useState('idle');\n  const [previewActionId, setPreviewActionId] = useState(0);\n  const animatePreview = action => { setPreviewAction(action); setPreviewActionId(id => id + 1); };
+  const [previewAction, setPreviewAction] = useState('idle');
+  const [previewActionId, setPreviewActionId] = useState(0);
+  const animatePreview = action => { setPreviewAction(action); setPreviewActionId(id => id + 1); };
   const [cameraOpen, setCameraOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [placed, setPlaced] = useState(false);
