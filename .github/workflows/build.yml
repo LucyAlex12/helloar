@@ -28,6 +28,54 @@ jobs:
         run: npm ci
       - name: Build production app
         run: npm run build
+      - name: Render-test the character preview in mobile Chromium
+        run: |
+          set -e
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          (npm run preview -- --host 127.0.0.1 > /tmp/helloar-preview.log 2>&1 &)
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          cat > /tmp/test-character-preview.cjs <<'EOF'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-webgl','--use-gl=angle','--use-angle=swiftshader'] });
+            const page = await browser.newPage({
+              viewport: { width: 390, height: 844 },
+              deviceScaleFactor: 1,
+              isMobile: true,
+              hasTouch: true,
+              userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+            });
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+            await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
+            await page.getByRole('button', { name: /Hello AR/ }).click();
+            await page.waitForSelector('.character-live-preview canvas', { timeout: 20000 });
+            await page.waitForTimeout(12000);
+            const result = await page.evaluate(() => {
+              const host = document.querySelector('.character-live-preview');
+              const canvas = host?.querySelector('canvas');
+              const status = host?.innerText || '';
+              if (!canvas) return { canvas: false, status };
+              const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+              if (!gl) return { canvas: true, webgl: false, status };
+              const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+              gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+              let visible = 0;
+              for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 8) visible++;
+              return { canvas: true, webgl: true, width: canvas.width, height: canvas.height, visiblePixels: visible, status };
+            });
+            console.log('CHARACTER_PREVIEW_RESULT=' + JSON.stringify(result));
+            console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
+            await browser.close();
+            if (!result.canvas || !result.webgl || result.visiblePixels < 100) process.exit(1);
+          })().catch(e => { console.error(e); process.exit(1); });
+          EOF
+          node /tmp/test-character-preview.cjs
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
