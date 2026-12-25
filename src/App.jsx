@@ -45,120 +45,8 @@ export default function App() {
     }
   }, [cameraOpen]);
 
-  // One renderer owns both the selected character and its live preview.
-  // Rebuild only when the page, selected character, or AR session lifecycle changes.
+  // The selected GLB preview is rendered by <model-viewer> directly in the camera page.
   const previewApi = useRef({});
-  useEffect(() => {
-    if (!cameraOpen) return;
-    let cancelled = false;
-    let renderer, scene, camera, root = null, resizeHandler;
-    const disposeObject = object => {
-      if (!object) return;
-      object.traverse(o => {
-        o.geometry?.dispose();
-        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-        else o.material?.dispose();
-      });
-    };
-    (async () => {
-      try {
-        setPreviewStatus('Preparing character preview…');
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (cancelled) return;
-        const host = previewHost.current;
-        if (!host) throw new Error('Preview window did not mount');
-        const THREE = await import('three');
-        if (cancelled) return;
-        scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(34, 1, 0.01, 100);
-        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.setClearColor(0x000000, 0);
-        host.appendChild(renderer.domElement);
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.4));
-        const key = new THREE.DirectionalLight(0xffffff, 2.5);
-        key.position.set(2, 4, 3);
-        scene.add(key);
-        resizeHandler = () => {
-          if (!renderer || !camera) return;
-          const w = host.clientWidth || 1, h = host.clientHeight || 1;
-          renderer.setSize(w, h, false);
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
-        };
-        resizeHandler();
-        window.addEventListener('resize', resizeHandler);
-        previewApi.current = { THREE, scene, renderer, camera, model: null, token: 0 };
-        renderer.setAnimationLoop(() => renderer.render(scene, camera));
-
-        if (selected < 0) {
-          setPreviewStatus('Choose a character to preview');
-          return;
-        }
-        setPreviewStatus('Loading ' + cast[selected].name + '…');
-        const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
-          import('three/addons/loaders/GLTFLoader.js'),
-          import('three/addons/libs/meshopt_decoder.module.js'),
-        ]);
-        if (cancelled) return;
-        const loader = new GLTFLoader();
-        loader.setMeshoptDecoder(MeshoptDecoder);
-        await MeshoptDecoder.ready;
-        if (cancelled) return;
-        const gltf = await loader.loadAsync(new URL(cast[selected].url, location.origin).href);
-        if (cancelled) { disposeObject(gltf.scene); return; }
-        root = gltf.scene;
-        root.traverse(o => {
-          if (!o.isMesh) return;
-          o.frustumCulled = false;
-          const materials = Array.isArray(o.material) ? o.material : [o.material];
-          materials.filter(Boolean).forEach(material => {
-            material.side = THREE.DoubleSide;
-            material.needsUpdate = true;
-          });
-        });
-        root.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(root);
-        const size = bounds.getSize(new THREE.Vector3());
-        const height = size.y || Math.max(size.x, size.z) || 1;
-        if (!Number.isFinite(height) || height <= 0) throw new Error('Model has invalid dimensions');
-        const scale = 1.5 / height;
-        root.scale.setScalar(scale);
-        root.position.set(
-          -((bounds.min.x + bounds.max.x) / 2) * scale,
-          -bounds.min.y * scale,
-          -((bounds.min.z + bounds.max.z) / 2) * scale
-        );
-        const fitted = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
-        const aspect = Math.max(0.45, (host.clientWidth || 1) / (host.clientHeight || 1));
-        const vfov = camera.fov * Math.PI / 180;
-        const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-        const distance = Math.max(fitted.y / (2 * Math.tan(vfov / 2)), fitted.x / (2 * Math.tan(hfov / 2))) * 1.18;
-        camera.position.set(0, fitted.y * 0.52, Math.max(2.2, distance));
-        camera.lookAt(0, fitted.y * 0.48, 0);
-        camera.near = 0.01;
-        camera.far = Math.max(100, distance * 5);
-        camera.updateProjectionMatrix();
-        scene.add(root);
-        previewApi.current.model = root;
-        renderer.render(scene, camera);
-        setPreviewStatus('');
-      } catch (error) {
-        console.error('[HelloAR] character preview failed', error);
-        if (!cancelled) setPreviewStatus('Character preview error: ' + (error?.message || 'unknown error'));
-      }
-    })();
-    return () => {
-      cancelled = true;
-      window.removeEventListener('resize', resizeHandler);
-      renderer?.setAnimationLoop(null);
-      disposeObject(root);
-      renderer?.dispose();
-      renderer?.domElement.remove();
-      if (previewApi.current.renderer === renderer) previewApi.current = {};
-    };
-  }, [cameraOpen, previewEpoch, selected]);
 
   const disposePreviewRenderer = () => {
     const current = previewApi.current;
@@ -483,7 +371,7 @@ export default function App() {
           </header>
           <div className={started ? "camera-frame ar-active" : "camera-frame"}>
             <video ref={video} autoPlay muted playsInline />
-            <div className="character-live-preview" ref={previewHost} aria-label="Selected character preview">{previewStatus && <span>{previewStatus}</span>}</div>
+            <div className="character-live-preview" aria-label="Selected character preview">{selected >= 0 ? <model-viewer key={cast[selected].url} src={cast[selected].url} alt={cast[selected].name} camera-controls={false} disable-zoom auto-rotate={false} exposure="1.2" shadow-intensity="0.8" environment-image="neutral" loading="eager" reveal="auto" /> : <span>Choose a character to preview</span>}</div>
             <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Choose a character · your preview appears here"}</span><span className="camera-dot" /></div>
           </div>
           <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
