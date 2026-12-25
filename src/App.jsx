@@ -50,6 +50,7 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
             else if(/hand$/.test(raw))segment='hand';
             if(segment)armBones.push({bone:o,base:o.quaternion.clone(),side,segment});
           });
+          element.dataset.armBones=String(armBones.length);
           rig={arms:armBones,baseRotation:model.rotation.y,turnY:0,turnX:0,action:'idle',until:0,start:performance.now()};
           element.dataset.modelLoaded='true';onReady?.(true);
         },undefined,error=>{console.error('Preview GLB load failed',error);element.dataset.modelLoaded='false';onReady?.(false);});
