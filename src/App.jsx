@@ -38,6 +38,9 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
           // These GLBs contain no embedded animation clips. Build a small procedural
           // arm rig from their actual Bip01 / Mixamo-style bone names instead.
           const armBones=[];
+          model.updateMatrixWorld(true);
+          const modelWorldQ=model.getWorldQuaternion(new THREE.Quaternion());
+          const inverseModelQ=modelWorldQ.clone().invert();
           model.traverse(o=>{
             if(!o.isBone)return;
             const raw=o.name.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -48,7 +51,16 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
             else if(/upperarm|leftarm|rightarm/.test(raw))segment='upper';
             else if(/forearm/.test(raw))segment='fore';
             else if(/hand$/.test(raw))segment='hand';
-            if(segment)armBones.push({bone:o,base:o.quaternion.clone(),side,segment});
+            if(!segment)return;
+            const child=segment==='upper'?o.children.find(c=>c.isBone):null;
+            let baseDirection=null,baseWorld=null;
+            if(child){
+              const from=o.getWorldPosition(new THREE.Vector3());
+              const to=child.getWorldPosition(new THREE.Vector3());
+              baseDirection=to.sub(from).applyQuaternion(inverseModelQ).normalize();
+              baseWorld=o.getWorldQuaternion(new THREE.Quaternion());
+            }
+            armBones.push({bone:o,base:o.quaternion.clone(),side,segment,child,baseDirection,baseWorld});
           });
           element.dataset.armBones=String(armBones.length);
           rig={arms:armBones,baseRotation:model.rotation.y,turnY:0,turnX:0,action:'idle',until:0,start:performance.now()};
@@ -62,26 +74,31 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
             model.rotation.y=rig.baseRotation+rig.turnY; model.rotation.x=rig.turnX;
             const wave=rig.action==='wave'&&active, dance=rig.action==='dance'&&active, jump=rig.action==='jump'&&active, react=rig.action==='react'&&active;
             model.rotation.z=(dance?Math.sin(t*9)*.10:0)+(react?Math.sin(t*18)*.045:0);
-            rig.arms.forEach(({bone,base,side,segment})=>{
-              const sign=side==='right'?-1:1;
-              let z=segment==='shoulder'?.10:segment==='upper'?sign*.68:segment==='fore'?sign*-.10:0;
-              let x=0;
-              if(wave&&side==='right'){
-                if(segment==='shoulder')z=sign*1.05;
-                if(segment==='upper')z=sign*1.22;
-                if(segment==='fore'){z=sign*-.42;x=Math.sin(t*10)*.38;}
-                if(segment==='hand')x=Math.sin(t*10)*.18;
-              } else if(dance){
-                if(segment==='upper')z=sign*(.72+Math.sin(t*7+(side==='right'?0:Math.PI))*.35);
-                if(segment==='fore')x=Math.sin(t*7+(side==='right'?0:Math.PI))*.35;
-              } else if(jump){
-                if(segment==='upper')z=sign*1.12;
-                if(segment==='fore')z=sign*-.28;
-              } else if(react){
-                if(segment==='upper')z=sign*.95;
-                if(segment==='fore')x=.25;
+            model.updateMatrixWorld(true);
+            const modelQ=model.getWorldQuaternion(new THREE.Quaternion());
+            const inverseModel=modelQ.clone().invert();
+            rig.arms.forEach(({bone,base,side,segment,child,baseDirection,baseWorld})=>{
+              const sign=baseDirection ? Math.sign(baseDirection.x|| (side==='right'?-1:1)) : (side==='right'?-1:1);
+              if(segment==='upper'&&child&&baseDirection&&baseWorld){
+                let target=new THREE.Vector3(sign*.38,-.91,.10);
+                if(wave&&side==='right')target.set(sign*.22,.96,.08);
+                else if(dance)target.set(sign*.58,.62,Math.sin(t*7+(side==='right'?0:Math.PI))*.22);
+                else if(jump)target.set(sign*.32,.92,.08);
+                else if(react)target.set(sign*.65,.58,.18);
+                target.normalize();
+                const deltaModel=new THREE.Quaternion().setFromUnitVectors(baseDirection,target);
+                const worldDelta=modelQ.clone().multiply(deltaModel).multiply(inverseModel);
+                const desiredWorld=worldDelta.multiply(baseWorld);
+                const parentWorld=bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+                bone.quaternion.copy(parentWorld.multiply(desiredWorld));
+              } else {
+                let z=0,x=0;
+                if(wave&&side==='right'&&segment==='fore'){z=Math.sin(t*10)*.35;x=.18;}
+                if(dance&&segment==='fore')x=Math.sin(t*7)*.3;
+                if(jump&&segment==='fore')z=sign*-.22;
+                if(react&&segment==='fore')x=.22;
+                bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z)));
               }
-              bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z)));
             });
             if(!active){rig.action='idle';model.rotation.z=Math.sin(t*1.1)*.012;}
           }
