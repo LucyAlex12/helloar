@@ -33,3 +33,5 @@
 .camera-overlay{z-index:3}
 
 .character-preview-canvas{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.character-preview-canvas canvas{display:block;width:100%!important;height:100%!important;background:transparent}
+
+.character-live-preview{pointer-events:auto!important;touch-action:none}.character-live-preview .character-preview-canvas{pointer-events:auto!important;touch-action:none;cursor:grab}.character-live-preview .character-preview-canvas:active{cursor:grabbing}.character-live-preview canvas{pointer-events:none!important}.camera-actions .inline-controls button{min-height:40px}.camera-actions .hint{font-size:11px;line-height:1.4}
