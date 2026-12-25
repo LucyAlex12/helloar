@@ -17,6 +17,7 @@ export default function App() {
   const [supported, setSupported] = useState(null);
   const [previewStatus, setPreviewStatus] = useState('');
   const [previewReady, setPreviewReady] = useState(false);
+  const [previewEpoch, setPreviewEpoch] = useState(0);
   const video = useRef(null);
   const previewHost = useRef(null);
   const stream = useRef(null);
@@ -103,7 +104,7 @@ export default function App() {
       previewApi.current = {};
       setPreviewReady(false);
     };
-  }, [cameraOpen]);
+  }, [cameraOpen, previewEpoch]);
 
   useEffect(() => {
     const api = previewApi.current;
@@ -173,6 +174,23 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [cameraOpen, previewReady, selected, started]);
+
+  const disposePreviewRenderer = () => {
+    const current = previewApi.current;
+    if (current.model) {
+      current.scene.remove(current.model);
+      current.model.traverse(o => {
+        o.geometry?.dispose();
+        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+        else o.material?.dispose();
+      });
+    }
+    current.renderer?.setAnimationLoop(null);
+    current.renderer?.dispose();
+    current.renderer?.domElement.remove();
+    previewApi.current = {};
+    setPreviewReady(false);
+  };
 
   const stopPreview = () => {
     stream.current?.getTracks().forEach(track => track.stop());
@@ -267,6 +285,9 @@ export default function App() {
       return;
     }
 
+    // Do not keep two WebGL contexts alive on mobile. Release the picker preview
+    // renderer before creating the immersive renderer.
+    disposePreviewRenderer();
     setStarted(true);
     setMessage('Move your phone slowly to find the floor.');
     const scene = new THREE.Scene();
@@ -348,14 +369,29 @@ export default function App() {
     });
     renderer.xr.addEventListener('sessionend', () => {
       hit = null;
+      renderer.setAnimationLoop(null);
+      renderer.domElement.removeEventListener('pointerdown', tap);
+      renderer.dispose();
+      renderer.domElement.remove();
+      if (api.current.renderer === renderer) api.current = {};
       setStarted(false);
       setPlaced(false);
       setCameraOpen(true);
       setMessage('');
+      setPreviewEpoch(value => value + 1);
       if (navigator.mediaDevices?.getUserMedia) {
         navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } })
-          .then(media => { stream.current = media; if (video.current) video.current.srcObject = media; })
-          .catch(error => console.warn('Could not resume camera preview after AR', error));
+          .then(async media => {
+            stream.current = media;
+            if (video.current) {
+              video.current.srcObject = media;
+              await video.current.play().catch(() => {});
+            }
+          })
+          .catch(error => {
+            console.warn('Could not resume camera preview after AR', error);
+            setMessage('Camera preview could not resume. Please reload and allow camera access.');
+          });
       }
     });
 
