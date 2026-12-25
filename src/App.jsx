@@ -10,107 +10,62 @@ const cast = [
 
 function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 }) {
   const mount = useRef(null);
+  const drag = useRef({x:0,y:0,active:false,moved:false});
+  const [hint,setHint] = useState('Drag to turn me · tap me to interact');
   useEffect(() => {
-    let disposed = false, renderer, scene, camera, model, frame = 0, observer, rig = null, actionStart = 0;
-    const element = mount.current;
-    if (!element || !character) return;
-    const start = async () => {
-      try {
-        const [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
-          import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')
-        ]);
-        if (disposed) return;
-        scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(32, 1, 0.01, 100);
-        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-        renderer.setClearColor(0x000000, 0);
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
+    let disposed=false, renderer, scene, camera, model, frame=0, observer, rig=null;
+    const element=mount.current;
+    if(!element || !character) return;
+    const start=async()=>{
+      try{
+        const [THREE,{GLTFLoader},{MeshoptDecoder}]=await Promise.all([import('three'),import('three/addons/loaders/GLTFLoader.js'),import('three/addons/libs/meshopt_decoder.module.js')]);
+        if(disposed)return;
+        scene=new THREE.Scene(); camera=new THREE.PerspectiveCamera(32,1,.01,100);
+        renderer=new THREE.WebGLRenderer({alpha:true,antialias:false,powerPreference:'low-power'});
+        renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); renderer.setClearColor(0,0); renderer.outputColorSpace=THREE.SRGBColorSpace;
         element.appendChild(renderer.domElement);
-        const resize = () => {
-          const w = Math.max(1, element.clientWidth), h = Math.max(1, element.clientHeight);
-          renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-        };
-        observer = new ResizeObserver(resize); observer.observe(element); resize();
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.1));
-        const light = new THREE.DirectionalLight(0xffffff, 2.2); light.position.set(1, 3, 4); scene.add(light);
-        const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-        loader.load(character.url, gltf => {
-          if (disposed) return;
-          model = gltf.scene;
-          model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material) { o.material.side = THREE.DoubleSide; o.material.needsUpdate = true; } } });
+        const resize=()=>{const w=Math.max(1,element.clientWidth),h=Math.max(1,element.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
+        observer=new ResizeObserver(resize);observer.observe(element);resize();
+        scene.add(new THREE.HemisphereLight(0xffffff,0x777777,2.1));
+        const light=new THREE.DirectionalLight(0xffffff,2.2);light.position.set(1,3,4);scene.add(light);
+        const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.load(character.url,gltf=>{
+          if(disposed)return;
+          model=gltf.scene;model.traverse(o=>{if(o.isMesh){o.frustumCulled=false;if(o.material){o.material.side=THREE.DoubleSide;o.material.needsUpdate=true;}}});
           model.updateMatrixWorld(true);
-          const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3());
-          const height = size.y || Math.max(size.x, size.z) || 1, scale = 1.72 / height;
-          model.scale.setScalar(scale);
-          model.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
-          scene.add(model);
-          const find = (...names) => names.map(n => model.getObjectByName(n)).find(Boolean);
-          const female = character.url.includes('Female');
-          const bones = {
-            spine: find('Bip01 Spine', 'Spine'),
-            chest: find('Bip01 Spine2', 'Spine02', 'Spine01'),
-            shoulder: find(female ? 'Bip01 R Clavicle' : 'RightShoulder'),
-            upper: find(female ? 'Bip01 R UpperArm' : 'RightArm'),
-            fore: find(female ? 'Bip01 R Forearm' : 'RightForeArm'),
-            hand: find(female ? 'Bip01 R Hand' : 'RightHand'),
-            head: find('Bip01 Head', 'Head', 'head'),
-          };
-          const originals = Object.fromEntries(Object.entries(bones).filter(([, b]) => b).map(([k, b]) => [k, b.quaternion.clone()]));
-          rig = { bones, originals, start: performance.now(), action: 'idle', actionStart: 0 };
-          const onAction = event => { rig.action = event.detail.action; rig.actionStart = performance.now(); };
-          element.addEventListener('character-action', onAction);
-          element._removeCharacterAction = () => element.removeEventListener('character-action', onAction);
-          camera.position.set(0, 0.92, 3.7); camera.lookAt(0, 0.88, 0);
-          element.dataset.modelLoaded = 'true';
-          onReady?.(true);
-        }, undefined, error => { console.error('Preview GLB load failed', error); element.dataset.modelLoaded = 'false'; onReady?.(false); });
-        const draw = () => {
-          if (disposed) return;
-          frame = requestAnimationFrame(draw);
-          const now = performance.now(), t = now / 1000;
-          if (model && rig) {
-            const elapsed = (now - rig.start) / 1000;
-            const wave = rig.action === 'greet' && now - rig.actionStart < 2600;
-            const bounce = rig.action === 'reposition' && now - rig.actionStart < 850;
-            const set = (key, euler) => {
-              const bone = rig.bones[key], original = rig.originals[key];
-              if (bone && original) bone.quaternion.copy(original).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...euler)));
-            };
-            const idle = Math.sin(t * 1.15);
-            set('spine', [0, 0, idle * .018]);
-            set('chest', [Math.sin(t * 1.5) * .012, 0, Math.sin(t * .8) * .012]);
-            set('head', [Math.sin(t * .8) * .012, Math.sin(t * .45) * .025, 0]);
-            set('shoulder', wave ? [-.85, 0, -.25] : [Math.sin(t) * .018, 0, 0]);
-            set('upper', wave ? [-1.05, 0, -.28 + Math.sin(t * 9) * .12] : [Math.sin(t * 1.3) * .02, 0, 0]);
-            set('fore', wave ? [0, 0, Math.sin(t * 9) * .25] : [0, 0, 0]);
-            set('hand', wave ? [0, 0, Math.sin(t * 9) * .12] : [0, 0, 0]);
-            const intro = Math.max(0, 1 - elapsed / .7);
-            model.position.y = bounce ? Math.abs(Math.sin((now - rig.actionStart) / 850 * Math.PI)) * .16 : intro * .12;
-            model.rotation.y = Math.sin(t * .25) * .035 + (intro ? (1 - intro) * .12 : 0);
+          const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),height=size.y||1,scale=1.72/height;
+          model.scale.setScalar(scale);model.position.set(-((bounds.min.x+bounds.max.x)/2)*scale,-bounds.min.y*scale,-((bounds.min.z+bounds.max.z)/2)*scale);scene.add(model);
+          const armBones=[];
+          model.traverse(o=>{if(!o.isBone)return;const n=o.name.toLowerCase().replace(/[^a-z0-9]/g,'');if(/(upperarm|arm|clavicle|shoulder)/.test(n)&&/(right|r$|bip01r)/.test(n))armBones.push({bone:o,base:o.quaternion.clone()});});
+          rig={arms:armBones,baseRotation:model.rotation.y,action:'idle',until:0,start:performance.now(),bounce:0,spin:0};
+          element.dataset.modelLoaded='true';onReady?.(true);
+        },undefined,error=>{console.error('Preview GLB load failed',error);element.dataset.modelLoaded='false';onReady?.(false);});
+        camera.position.set(0,.92,3.7);camera.lookAt(0,.88,0);
+        const draw=()=>{if(disposed)return;frame=requestAnimationFrame(draw);const now=performance.now(),t=now/1000;
+          if(model&&rig){
+            const active=now<rig.until,phase=(now-(rig.until-2200))/1000;
+            model.position.y=Math.sin(t*1.4)*.012+(active?Math.abs(Math.sin(phase*5))*.09:0);
+            model.rotation.y+=0;
+            const wave=rig.action==='wave'&&active, dance=rig.action==='dance'&&active, jump=rig.action==='jump'&&active;
+            model.rotation.z=(dance?Math.sin(t*9)*.10:0)+(rig.action==='react'&&active?Math.sin(t*18)*.045:0);
+            rig.arms.forEach(({bone,base},i)=>{const sign=i%2===0?1:-1;let z=0;if(wave)z=sign*.95+Math.sin(t*10)*.16;if(dance)z=sign*.45+Math.sin(t*7+i)*.28;if(jump)z=sign*.75;if(rig.action==='react'&&active)z=sign*.55;bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,z)));});
+            if(!active){rig.action='idle';model.rotation.z=Math.sin(t*1.1)*.012;}
           }
-          renderer.render(scene, camera);
-        };
-        draw();
-      } catch (error) { console.error('Preview renderer failed', error); onReady?.(false); }
+          renderer.render(scene,camera);
+        };draw();
+        const onAction=e=>{if(!rig)return;rig.action=e.detail.action;rig.until=performance.now()+(e.detail.action==='wave'?2600:1800);};
+        element.addEventListener('character-action',onAction);element._removeCharacterAction=()=>element.removeEventListener('character-action',onAction);
+      }catch(error){console.error('Preview renderer failed',error);onReady?.(false);}
     };
-    element.dataset.modelLoaded = 'false';
-    onReady?.(false); start();
-    return () => {
-      disposed = true; cancelAnimationFrame(frame); observer?.disconnect(); element._removeCharacterAction?.();
-      if (model) model.traverse(o => { o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach(m => m.dispose()); else o.material?.dispose(); });
-      renderer?.dispose(); renderer?.domElement.remove();
-    };
-  }, [character?.url]);
-  useEffect(() => {
-    if (!mount.current || !action || action === 'idle') return;
-    const el = mount.current;
-    el.dataset.action = action;
-    el.dispatchEvent(new CustomEvent('character-action', { detail: { action, actionId } }));
-  }, [action, actionId]);
-  return <div className="character-preview-canvas" ref={mount} data-testid="character-preview-canvas" />;
+    element.dataset.modelLoaded='false';onReady?.(false);start();
+    return()=>{disposed=true;cancelAnimationFrame(frame);observer?.disconnect();element._removeCharacterAction?.();if(model)model.traverse(o=>{o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();});renderer?.dispose();renderer?.domElement.remove();};
+  },[character?.url]);
+  useEffect(()=>{if(!mount.current||!action||action==='idle')return;mount.current.dispatchEvent(new CustomEvent('character-action',{detail:{action,actionId}}));},[action,actionId]);
+  const pointerDown=e=>{drag.current={x:e.clientX,y:e.clientY,active:true,moved:false};e.currentTarget.setPointerCapture?.(e.pointerId);};
+  const pointerMove=e=>{if(!drag.current.active)return;const dx=e.clientX-drag.current.x,dy=e.clientY-drag.current.y;if(Math.abs(dx)+Math.abs(dy)>2)drag.current.moved=true;const canvas=mount.current?.querySelector('canvas');if(canvas){const ev=new CustomEvent('character-turn',{detail:{dx,dy}});mount.current.dispatchEvent(ev);}drag.current.x=e.clientX;drag.current.y=e.clientY;};
+  const pointerUp=()=>{if(!drag.current.active)return;const tapped=!drag.current.moved;drag.current.active=false;if(tapped){mount.current?.dispatchEvent(new CustomEvent('character-action',{detail:{action:'react',actionId:Date.now()}}));setHint('Hey! I felt that. Try dragging me around.');}};
+  return <div className="character-preview-canvas" ref={mount} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onPointerLeave={pointerUp} data-testid="character-preview-canvas" aria-label={hint} />;
 }
-
 export default function App() {
   const [selected, setSelected] = useState(0);
   const [previewAction, setPreviewAction] = useState('idle');
@@ -477,9 +432,12 @@ export default function App() {
               <button onClick={() => { animatePreview('reposition'); setPlaced(false); if (started) api.current.model?.clear(); }}>Reposition</button>
               <button onClick={() => { animatePreview('remove'); setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
               <button onClick={playGreeting}>Say hello</button>
+              <button onClick={() => animatePreview('wave')}>Wave</button>
+              <button onClick={() => animatePreview('dance')}>Dance</button>
+              <button onClick={() => animatePreview('jump')}>Jump</button>
               {started && <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>}
             </div>
-            {!started && <small className="hint">Your character stays on this page. Tap Start AR only when you want to place them in your space.</small>}
+            <small className="hint">Drag the character to turn them. Tap to make them react.</small>
           </div>
         </section>
       ) : (
