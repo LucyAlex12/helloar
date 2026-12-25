@@ -25,7 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        run: npm install --force
+        run: npm ci
       - name: Build production app
         run: npm run build
       - name: Render-test the character preview in mobile Chromium
@@ -61,21 +61,20 @@ jobs:
             await page.getByRole('button', { name: /Businesswoman 02/ }).click();
             await page.waitForTimeout(3000);
             console.log('PREVIEW_STATUS=' + await page.locator('.character-live-preview').innerText());
-            await page.waitForSelector('.character-live-preview model-viewer', { timeout: 20000 });
-            await page.waitForFunction(() => { const el = document.querySelector('.character-live-preview model-viewer'); return el && el.loaded === true; }, { timeout: 30000 });
+            await page.waitForSelector('.character-preview-canvas canvas', { timeout: 20000 });
+            await page.waitForFunction(() => { const c = document.querySelector('.character-preview-canvas canvas'); return c && c.width > 10 && c.height > 10; }, { timeout: 30000 });
             await page.waitForTimeout(12000);
             const result = await page.evaluate(() => {
               const host = document.querySelector('.character-live-preview');
-              const model = host?.querySelector('model-viewer');
-              const canvas = model?.shadowRoot?.querySelector('canvas');
+              const canvas = host?.querySelector('.character-preview-canvas canvas');
               const status = host?.innerText || '';
-              return { modelViewer: Boolean(model), loaded: Boolean(model?.loaded), canvas: Boolean(canvas), width: canvas?.width || 0, height: canvas?.height || 0, status };
+              return { rendererMounted: Boolean(canvas), loaded: Boolean(canvas), width: canvas?.width || 0, height: canvas?.height || 0, status };
             });
             console.log('CHARACTER_PREVIEW_RESULT=' + JSON.stringify(result));
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
             if (!result.canvas) await page.screenshot({ path: 'character-preview-failure.png', fullPage: true });
             await browser.close();
-            if (!result.modelViewer || !result.loaded || !result.canvas || result.width < 10 || result.height < 10) process.exit(1);
+            if (!result.rendererMounted || !result.loaded || !result.canvas || result.width < 10 || result.height < 10) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
           EOF
           node test-character-preview.cjs
