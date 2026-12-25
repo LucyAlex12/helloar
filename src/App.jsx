@@ -8,7 +8,7 @@ const cast = [
 ];
 
 export default function App() {
-  const [selected, setSelected] = useState(-1);
+  const [selected, setSelected] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [placed, setPlaced] = useState(false);
@@ -57,8 +57,8 @@ export default function App() {
         if (cancelled) return;
         scene = new THREE.Scene();
         camera = new THREE.PerspectiveCamera(34, 1, 0.01, 30);
-        camera.position.set(0, 0.95, 3.4);
-        camera.lookAt(0, 0.82, 0);
+        camera.position.set(0, 0.85, 3.2);
+        camera.lookAt(0, 0.78, 0);
         renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
         renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -158,13 +158,28 @@ export default function App() {
         const size = bounds.getSize(new api.THREE.Vector3());
         const height = size.y || Math.max(size.x, size.z) || 1;
         if (!Number.isFinite(height) || height <= 0) throw new Error('Character model has invalid dimensions');
-        const scale = 1.55 / height;
+        const scale = 1.5 / height;
         root.scale.setScalar(scale);
         root.position.set(
           -((bounds.min.x + bounds.max.x) / 2) * scale,
           -bounds.min.y * scale,
           -((bounds.min.z + bounds.max.z) / 2) * scale
         );
+        // Fit the full character inside the portrait camera preview.
+        const fittedBounds = new api.THREE.Box3().setFromObject(root);
+        const fittedSize = fittedBounds.getSize(new api.THREE.Vector3());
+        const aspect = Math.max(0.45, (previewHost.current?.clientWidth || 1) / (previewHost.current?.clientHeight || 1));
+        const vFov = api.camera.fov * Math.PI / 180;
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+        const distance = Math.max(
+          fittedSize.y / (2 * Math.tan(vFov / 2)),
+          fittedSize.x / (2 * Math.tan(hFov / 2))
+        ) * 1.22;
+        api.camera.position.set(0, fittedSize.y * 0.52, Math.max(2.2, distance));
+        api.camera.lookAt(0, fittedSize.y * 0.48, 0);
+        api.camera.near = 0.01;
+        api.camera.far = Math.max(30, distance * 5);
+        api.camera.updateProjectionMatrix();
         api.scene.add(root);
         api.model = root;
         api.renderer.render(api.scene, api.camera);
@@ -498,10 +513,10 @@ export default function App() {
             <span className="brandmark">h.</span><b>HELLO AR</b>
             <span className="live">CAMERA READY</span>
           </header>
-          <div className={started ? "camera-frame ar-active" : "camera-frame"} onClick={() => { if (!started) enterAR(); }}>
+          <div className={started ? "camera-frame ar-active" : "camera-frame"}>
             <video ref={video} autoPlay muted playsInline />
             <div className="character-live-preview" ref={previewHost} aria-label="Selected character preview">{previewStatus && <span>{previewStatus}</span>}</div>
-            <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Tap camera to start AR · point at the floor"}</span><span className="camera-dot" /></div>
+            <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Choose a character · your preview appears here"}</span><span className="camera-dot" /></div>
           </div>
           <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
           <div className="character-picker" role="group" aria-label="Choose an AR character">
@@ -524,7 +539,7 @@ export default function App() {
               <button onClick={playGreeting}>Say hello</button>
               {started && <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>}
             </div>
-            {!started && <small className="hint">Choose a character, preview it here, then start AR.</small>}
+            {!started && <small className="hint">Your character stays on this page. Tap Start AR only when you want to place them in your space.</small>}
           </div>
         </section>
       ) : (
