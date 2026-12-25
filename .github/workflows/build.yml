@@ -41,7 +41,7 @@ jobs:
           cat > test-character-preview.cjs <<'EOF'
           const { chromium } = require('playwright');
           (async () => {
-            const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-webgl','--use-gl=angle','--use-angle=swiftshader'] });
+            const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-webgl','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] });
             const page = await browser.newPage({
               viewport: { width: 390, height: 844 },
               deviceScaleFactor: 1,
@@ -58,6 +58,9 @@ jobs:
             await page.getByRole('button', { name: /Hello AR/ }).click();
             await page.waitForTimeout(2000);
             console.log('AFTER_CLICK_TEXT=' + await page.locator('body').innerText());
+            await page.getByRole('button', { name: /Businesswoman 02/ }).click();
+            await page.waitForTimeout(3000);
+            console.log('PREVIEW_STATUS=' + await page.locator('.character-live-preview').innerText());
             await page.waitForSelector('.character-live-preview canvas', { timeout: 20000 });
             await page.waitForTimeout(12000);
             const result = await page.evaluate(() => {
