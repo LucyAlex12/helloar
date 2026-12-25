@@ -7,6 +7,60 @@ const cast = [
   { name: 'Omalucy', short: 'Omalucy', color: '#83a58a', url: '/models/characters/omalucy.glb' },
 ];
 
+
+function CharacterPreview({ character, onReady }) {
+  const mount = useRef(null);
+  useEffect(() => {
+    let disposed = false, renderer, scene, camera, model, frame = 0, observer;
+    const element = mount.current;
+    if (!element || !character) return;
+    const start = async () => {
+      try {
+        const [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+          import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')
+        ]);
+        if (disposed) return;
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(32, 1, 0.01, 100);
+        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: 'low-power' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setClearColor(0x000000, 0);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        element.appendChild(renderer.domElement);
+        const resize = () => {
+          const w = Math.max(1, element.clientWidth), h = Math.max(1, element.clientHeight);
+          renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+        };
+        observer = new ResizeObserver(resize); observer.observe(element); resize();
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.1));
+        const light = new THREE.DirectionalLight(0xffffff, 2.2); light.position.set(1, 3, 4); scene.add(light);
+        const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.load(character.url, gltf => {
+          if (disposed) return;
+          model = gltf.scene;
+          model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material) { o.material.side = THREE.DoubleSide; o.material.needsUpdate = true; } } });
+          model.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(model), size = bounds.getSize(new THREE.Vector3());
+          const height = size.y || Math.max(size.x, size.z) || 1, scale = 1.72 / height;
+          model.scale.setScalar(scale);
+          model.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
+          scene.add(model); camera.position.set(0, 0.92, 3.7); camera.lookAt(0, 0.88, 0);
+          onReady?.(true);
+        }, undefined, error => { console.error('Preview GLB load failed', error); onReady?.(false); });
+        const draw = () => { if (disposed) return; frame = requestAnimationFrame(draw); if (model) model.rotation.y = Math.sin(performance.now() * 0.00025) * 0.08; renderer.render(scene, camera); };
+        draw();
+      } catch (error) { console.error('Preview renderer failed', error); onReady?.(false); }
+    };
+    onReady?.(false); start();
+    return () => {
+      disposed = true; cancelAnimationFrame(frame); observer?.disconnect();
+      if (model) model.traverse(o => { o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach(m => m.dispose()); else o.material?.dispose(); });
+      renderer?.dispose(); renderer?.domElement.remove();
+    };
+  }, [character?.url]);
+  return <div className="character-preview-canvas" ref={mount} data-testid="character-preview-canvas" />;
+}
+
 export default function App() {
   const [selected, setSelected] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -15,11 +69,7 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [phone, setPhone] = useState(false);
   const [supported, setSupported] = useState(null);
-  const [previewStatus, setPreviewStatus] = useState('');
-  const [previewReady, setPreviewReady] = useState(false);
-  const [previewEpoch, setPreviewEpoch] = useState(0);
   const video = useRef(null);
-  const previewHost = useRef(null);
   const stream = useRef(null);
   const host = useRef(null);
   const api = useRef({});
@@ -46,24 +96,7 @@ export default function App() {
   }, [cameraOpen]);
 
   // The selected GLB preview is rendered by <model-viewer> directly in the camera page.
-  const previewApi = useRef({});
 
-  const disposePreviewRenderer = () => {
-    const current = previewApi.current;
-    if (current.model) {
-      current.scene.remove(current.model);
-      current.model.traverse(o => {
-        o.geometry?.dispose();
-        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-        else o.material?.dispose();
-      });
-    }
-    current.renderer?.setAnimationLoop(null);
-    current.renderer?.dispose();
-    current.renderer?.domElement.remove();
-    previewApi.current = {};
-    setPreviewReady(false);
-  };
 
   const stopPreview = () => {
     stream.current?.getTracks().forEach(track => track.stop());
@@ -160,7 +193,6 @@ export default function App() {
 
     // Do not keep two WebGL contexts alive on mobile. Release the picker preview
     // renderer before creating the immersive renderer.
-    disposePreviewRenderer();
     setStarted(true);
     setMessage('Move your phone slowly to find the floor.');
     const scene = new THREE.Scene();
@@ -251,7 +283,6 @@ export default function App() {
       setPlaced(false);
       setCameraOpen(true);
       setMessage('');
-      setPreviewEpoch(value => value + 1);
       if (navigator.mediaDevices?.getUserMedia) {
         navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } })
           .then(async media => {
@@ -371,7 +402,7 @@ export default function App() {
           </header>
           <div className={started ? "camera-frame ar-active" : "camera-frame"}>
             <video ref={video} autoPlay muted playsInline />
-            <div className="character-live-preview" aria-label="Selected character preview">{selected >= 0 ? <model-viewer key={cast[selected].url} src={cast[selected].url} alt={cast[selected].name} camera-controls={false} disable-zoom auto-rotate={false} exposure="1.2" shadow-intensity="0.8" environment-image="neutral" loading="eager" reveal="auto" /> : <span>Choose a character to preview</span>}</div>
+            <div className="character-live-preview" aria-label="Selected character preview">{selected >= 0 ? <CharacterPreview key={cast[selected].url} character={cast[selected]} /> : <span>Choose a character to preview</span>}</div>
             <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Choose a character · your preview appears here"}</span><span className="camera-dot" /></div>
           </div>
           <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
