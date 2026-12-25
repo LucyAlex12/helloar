@@ -74,6 +74,7 @@ jobs:
               const host = document.querySelector('.character-preview-canvas');
               return {
                 modelLoaded: host?.dataset.modelLoaded === 'true',
+              detectedArmBones: Number(host?.dataset.armBones || 0),
                 canvas: Boolean(host?.querySelector('canvas')),
                 canvasWidth: host?.querySelector('canvas')?.width || 0,
                 waveTriggered: host?.dataset.activeAction === 'wave',
@@ -86,7 +87,7 @@ jobs:
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
             await page.screenshot({ path: 'helloar-mobile-preview.png', fullPage: true });
             await browser.close();
-            if (!result.modelLoaded || !result.canvas || result.canvasWidth < 10 || !result.waveTriggered || !result.dragRotated || !result.startARRemoved || errors.length) process.exit(1);
+            if (!result.modelLoaded || result.detectedArmBones < 4 || !result.canvas || result.canvasWidth < 10 || !result.waveTriggered || !result.dragRotated || !result.startARRemoved || errors.length) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
           EOF
           node test-character-preview.cjs
@@ -95,7 +96,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: helloar-dist
-          path: dist/
+          path: |
+            dist/
+            helloar-mobile-preview.png
           if-no-files-found: error
           retention-days: 7
       - name: Publish production files for the fallback host
