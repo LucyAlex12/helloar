@@ -8,10 +8,10 @@ const cast = [
 ];
 
 
-function CharacterPreview({ character, onReady }) {
+function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 }) {
   const mount = useRef(null);
   useEffect(() => {
-    let disposed = false, renderer, scene, camera, model, frame = 0, observer;
+    let disposed = false, renderer, scene, camera, model, frame = 0, observer, rig = null, actionStart = 0;
     const element = mount.current;
     if (!element || !character) return;
     const start = async () => {
@@ -44,27 +44,75 @@ function CharacterPreview({ character, onReady }) {
           const height = size.y || Math.max(size.x, size.z) || 1, scale = 1.72 / height;
           model.scale.setScalar(scale);
           model.position.set(-((bounds.min.x + bounds.max.x) / 2) * scale, -bounds.min.y * scale, -((bounds.min.z + bounds.max.z) / 2) * scale);
-          scene.add(model); camera.position.set(0, 0.92, 3.7); camera.lookAt(0, 0.88, 0);
+          scene.add(model);
+          const find = (...names) => names.map(n => model.getObjectByName(n)).find(Boolean);
+          const female = character.url.includes('Female');
+          const bones = {
+            spine: find('Bip01 Spine', 'Spine'),
+            chest: find('Bip01 Spine2', 'Spine02', 'Spine01'),
+            shoulder: find(female ? 'Bip01 R Clavicle' : 'RightShoulder'),
+            upper: find(female ? 'Bip01 R UpperArm' : 'RightArm'),
+            fore: find(female ? 'Bip01 R Forearm' : 'RightForeArm'),
+            hand: find(female ? 'Bip01 R Hand' : 'RightHand'),
+            head: find('Bip01 Head', 'Head', 'head'),
+          };
+          const originals = Object.fromEntries(Object.entries(bones).filter(([, b]) => b).map(([k, b]) => [k, b.quaternion.clone()]));
+          rig = { bones, originals, start: performance.now(), action: 'idle', actionStart: 0 };
+          const onAction = event => { rig.action = event.detail.action; rig.actionStart = performance.now(); };
+          element.addEventListener('character-action', onAction);
+          element._removeCharacterAction = () => element.removeEventListener('character-action', onAction);
+          camera.position.set(0, 0.92, 3.7); camera.lookAt(0, 0.88, 0);
           element.dataset.modelLoaded = 'true';
           onReady?.(true);
         }, undefined, error => { console.error('Preview GLB load failed', error); element.dataset.modelLoaded = 'false'; onReady?.(false); });
-        const draw = () => { if (disposed) return; frame = requestAnimationFrame(draw); if (model) model.rotation.y = Math.sin(performance.now() * 0.00025) * 0.08; renderer.render(scene, camera); };
+        const draw = () => {
+          if (disposed) return;
+          frame = requestAnimationFrame(draw);
+          const now = performance.now(), t = now / 1000;
+          if (model && rig) {
+            const elapsed = (now - rig.start) / 1000;
+            const wave = rig.action === 'greet' && now - rig.actionStart < 2600;
+            const bounce = rig.action === 'reposition' && now - rig.actionStart < 850;
+            const set = (key, euler) => {
+              const bone = rig.bones[key], original = rig.originals[key];
+              if (bone && original) bone.quaternion.copy(original).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...euler)));
+            };
+            const idle = Math.sin(t * 1.15);
+            set('spine', [0, 0, idle * .018]);
+            set('chest', [Math.sin(t * 1.5) * .012, 0, Math.sin(t * .8) * .012]);
+            set('head', [Math.sin(t * .8) * .012, Math.sin(t * .45) * .025, 0]);
+            set('shoulder', wave ? [-.85, 0, -.25] : [Math.sin(t) * .018, 0, 0]);
+            set('upper', wave ? [-1.05, 0, -.28 + Math.sin(t * 9) * .12] : [Math.sin(t * 1.3) * .02, 0, 0]);
+            set('fore', wave ? [0, 0, Math.sin(t * 9) * .25] : [0, 0, 0]);
+            set('hand', wave ? [0, 0, Math.sin(t * 9) * .12] : [0, 0, 0]);
+            const intro = Math.max(0, 1 - elapsed / .7);
+            model.position.y = bounce ? Math.abs(Math.sin((now - rig.actionStart) / 850 * Math.PI)) * .16 : intro * .12;
+            model.rotation.y = Math.sin(t * .25) * .035 + (intro ? (1 - intro) * .12 : 0);
+          }
+          renderer.render(scene, camera);
+        };
         draw();
       } catch (error) { console.error('Preview renderer failed', error); onReady?.(false); }
     };
     element.dataset.modelLoaded = 'false';
     onReady?.(false); start();
     return () => {
-      disposed = true; cancelAnimationFrame(frame); observer?.disconnect();
+      disposed = true; cancelAnimationFrame(frame); observer?.disconnect(); element._removeCharacterAction?.();
       if (model) model.traverse(o => { o.geometry?.dispose(); if (Array.isArray(o.material)) o.material.forEach(m => m.dispose()); else o.material?.dispose(); });
       renderer?.dispose(); renderer?.domElement.remove();
     };
   }, [character?.url]);
+  useEffect(() => {
+    if (!mount.current || !action || action === 'idle') return;
+    const el = mount.current;
+    el.dataset.action = action;
+    el.dispatchEvent(new CustomEvent('character-action', { detail: { action, actionId } }));
+  }, [action, actionId]);
   return <div className="character-preview-canvas" ref={mount} data-testid="character-preview-canvas" />;
 }
 
 export default function App() {
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(0);\n  const [previewAction, setPreviewAction] = useState('idle');\n  const [previewActionId, setPreviewActionId] = useState(0);\n  const animatePreview = action => { setPreviewAction(action); setPreviewActionId(id => id + 1); };
   const [cameraOpen, setCameraOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [placed, setPlaced] = useState(false);
@@ -404,7 +452,7 @@ export default function App() {
           </header>
           <div className={started ? "camera-frame ar-active" : "camera-frame"}>
             <video ref={video} autoPlay muted playsInline />
-            <div className="character-live-preview" aria-label="Selected character preview">{selected >= 0 ? <CharacterPreview key={cast[selected].url} character={cast[selected]} /> : <span>Choose a character to preview</span>}</div>
+            <div className="character-live-preview" aria-label="Selected character preview">{selected >= 0 ? <CharacterPreview key={cast[selected].url} character={cast[selected]} action={previewAction} actionId={previewActionId} /> : <span>Choose a character to preview</span>}</div>
             <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Choose a character · your preview appears here"}</span><span className="camera-dot" /></div>
           </div>
           <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
@@ -423,8 +471,8 @@ export default function App() {
             <div className="controls inline-controls">
               {!started && <button onClick={enterAR}>Start AR</button>}
               <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
-              <button onClick={() => { setPlaced(false); if (started) api.current.model?.clear(); }}>Reposition</button>
-              <button onClick={() => { setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
+              <button onClick={() => { animatePreview('reposition'); setPlaced(false); if (started) api.current.model?.clear(); }}>Reposition</button>
+              <button onClick={() => { animatePreview('remove'); setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
               <button onClick={playGreeting}>Say hello</button>
               {started && <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>}
             </div>
