@@ -40,6 +40,8 @@ export default function App() {
         const height = dimensions?.y || 0;
         if (height > 0) {
           const uniformScale = (1.68 / height).toFixed(5);
+          viewer.dataset.sourceHeight = String(height);
+          viewer.dataset.appliedScale = uniformScale;
           viewer.scale = `${uniformScale} ${uniformScale} ${uniformScale}`;
           await viewer.updateComplete;
           viewer.updateFraming?.();
