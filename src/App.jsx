@@ -277,17 +277,38 @@ export default function App() {
     light.position.set(1, 4, 2);
     scene.add(light);
 
-    // Placement uses the exact screen coordinate the user taps; no centre reticle.
-
+    // A centre aiming indicator follows the floor hit-test. The user aims by
+    // moving the phone, then taps to place at the point shown by the indicator.
     const model = new THREE.Group();
+    model.visible = false;
     scene.add(model);
-    let mixer, viewerSpace, ref, latestProjection = null, loadToken = 0, pose = null;
-    const pendingPlacements = [];
+    const reticle = new THREE.Group();
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(.105, .135, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.renderOrder = 1000;
+    reticle.add(ring);
+    const reticleDot = new THREE.Mesh(
+      new THREE.CircleGeometry(.018, 20),
+      new THREE.MeshBasicMaterial({ color: 0x8cf0bd, side: THREE.DoubleSide, depthTest: false })
+    );
+    reticleDot.rotation.x = -Math.PI / 2;
+    reticleDot.position.y = .002;
+    reticleDot.renderOrder = 1001;
+    reticle.add(reticleDot);
+    reticle.visible = false;
+    scene.add(reticle);
+    let mixer, viewerSpace, ref, hitTestSource = null, loadToken = 0, pose = null;
+    let placeRequested = false;
+    const up = new THREE.Vector3(0, 1, 0);
 
     const loadCharacter = index => {
       const token = ++loadToken;
       pose = null;
       model.clear();
+      model.visible = false;
       mixer = null;
       if (index < 0) return;
       const arLoader = new GLTFLoader();
@@ -305,8 +326,15 @@ export default function App() {
         const box = new THREE.Box3().setFromObject(root);
         const size = box.getSize(new THREE.Vector3());
         const height = size.y || Math.max(size.x, size.z);
-        root.scale.setScalar(1.68 / height);
-        root.position.set(-((box.min.x + box.max.x) / 2) * 1.68 / height, -box.min.y * 1.68 / height, -((box.min.z + box.max.z) / 2) * 1.68 / height);
+        const scale = 1.68 / height;
+        root.scale.setScalar(scale);
+        // Move the model's actual lowest point to its local origin. The origin
+        // is then placed directly on the detected floor plane.
+        root.position.set(
+          -((box.min.x + box.max.x) / 2) * scale,
+          -box.min.y * scale,
+          -((box.min.z + box.max.z) / 2) * scale
+        );
         model.add(root);
         mixer = new THREE.AnimationMixer(root);
         const find = (...names) => names.map(n => root.getObjectByName(n)).find(Boolean);
@@ -319,7 +347,7 @@ export default function App() {
           fore: find(female ? 'Bip01 R Forearm' : 'RightForeArm'),
           hand: find(female ? 'Bip01 R Hand' : 'RightHand'),
         };
-        const originals = Object.fromEntries(Object.entries(bones).filter(([, b]) => b).map(([k, b]) => [k, b.quaternion.clone()]));
+        const originals = Object.fromEntries(Object.entries(bones).filter(([, bone]) => bone).map(([key, bone]) => [key, bone.quaternion.clone()]));
         pose = { bones, originals, waveUntil: 0 };
         anim.current = { wave: () => { if (pose) pose.waveUntil = performance.now() + 2600; } };
       }, undefined, error => {
@@ -332,14 +360,21 @@ export default function App() {
     renderer.domElement.style.pointerEvents = 'auto';
 
     renderer.xr.addEventListener('sessionstart', async () => {
-      const session = renderer.xr.getSession();
-      const viewer = await session.requestReferenceSpace('viewer');
-      viewerSpace = viewer;
-      ref = await session.requestReferenceSpace('local');
+      try {
+        const activeSession = renderer.xr.getSession();
+        viewerSpace = await activeSession.requestReferenceSpace('viewer');
+        ref = await activeSession.requestReferenceSpace('local');
+        hitTestSource = await activeSession.requestHitTestSource({ space: viewerSpace });
+      } catch (error) {
+        console.error('Continuous floor scanning could not start', error);
+        setMessage('Surface scanning is unavailable in this browser. Try a supported Android phone with ARCore.');
+      }
     });
     renderer.xr.addEventListener('sessionend', () => {
       viewerSpace = null;
-      pendingPlacements.splice(0).forEach(item => item.source?.cancel?.());
+      hitTestSource?.cancel?.();
+      hitTestSource = null;
+      reticle.visible = false;
       renderer.setAnimationLoop(null);
       overlayRoot?.removeEventListener('pointerdown', tap);
       renderer.dispose();
@@ -365,8 +400,7 @@ export default function App() {
       }
     });
 
-    // The session was requested synchronously in the original button gesture.
-    // Attach it only after all lifecycle listeners are registered.
+    // Attach the session only after all lifecycle listeners are registered.
     try {
       await renderer.xr.setSession(session);
     } catch (error) {
@@ -381,56 +415,56 @@ export default function App() {
     }
 
     const overlayRoot = document.querySelector('.app');
-    const tap = async event => {
-      if (!renderer.xr.isPresenting || !viewerSpace || !ref) return;
+    const tap = event => {
+      if (!renderer.xr.isPresenting || !hitTestSource) return;
       if (event.target?.closest?.('button, a, input, select, textarea')) return;
-      const x = (event.clientX / innerWidth) * 2 - 1;
-      const y = -((event.clientY / innerHeight) * 2 - 1);
-      if (!latestProjection) {
-        setMessage('AR is still preparing. Tap the floor again in a moment.');
-        return;
-      }
-      const inverseProjection = new THREE.Matrix4().fromArray(latestProjection).invert();
-      const direction = new THREE.Vector3(x, y, 0.5).applyMatrix4(inverseProjection).normalize();
-      try {
-        const source = await renderer.xr.getSession().requestHitTestSource({
-          space: viewerSpace,
-          offsetRay: new XRRay(
-            { x: 0, y: 0, z: 0, w: 1 },
-            { x: direction.x, y: direction.y, z: direction.z, w: 0 }
-          ),
-        });
-        pendingPlacements.push({ source });
-        setMessage('Finding the spot you tapped…');
-      } catch (error) {
-        console.error('Tapped-point hit test failed', error);
-        setMessage('Could not locate that spot. Try tapping a clear area of the floor.');
-      }
+      placeRequested = true;
+      setMessage('Locking the character onto the scanned floor point…');
     };
     overlayRoot?.addEventListener('pointerdown', tap);
     renderer.setAnimationLoop((_, frame) => {
-      if (frame && viewerSpace) {
-        const currentView = frame.getViewerPose(viewerSpace)?.views?.[0];
-        if (currentView) latestProjection = currentView.projectionMatrix;
-      }
-      if (frame && pendingPlacements.length && ref) {
-        for (let i = pendingPlacements.length - 1; i >= 0; i--) {
-          const item = pendingPlacements[i];
-          const results = frame.getHitTestResults(item.source);
-          if (!results.length) continue;
-          const poseAtTap = results[0].getPose(ref);
-          if (!poseAtTap) continue;
-          const hitMatrix = new THREE.Matrix4().fromArray(poseAtTap.transform.matrix);
+      if (frame && hitTestSource && ref) {
+        const results = frame.getHitTestResults(hitTestSource);
+        let floorPose = null;
+        for (const result of results) {
+          const candidate = result.getPose(ref);
+          if (!candidate) continue;
+          const hitMatrix = new THREE.Matrix4().fromArray(candidate.transform.matrix);
           const normal = new THREE.Vector3(0, 1, 0).transformDirection(hitMatrix);
-          if (normal.y < 0.72) continue;
-          model.position.setFromMatrixPosition(hitMatrix);
-          model.quaternion.setFromRotationMatrix(hitMatrix);
-          item.source.cancel?.();
-          pendingPlacements.splice(i, 1);
-          setPlaced(true);
-          setMessage('Placed! Your character is here.');
-          if (selected >= 0) playGreeting();
-          else setMessage('Choose a character to say hello.');
+          // Ignore walls and steep surfaces: only accept a near-horizontal floor.
+          if (normal.y >= 0.72) { floorPose = { candidate, hitMatrix, normal }; break; }
+        }
+        if (floorPose) {
+          reticle.visible = true;
+          reticle.position.setFromMatrixPosition(floorPose.hitMatrix);
+          reticle.quaternion.setFromRotationMatrix(floorPose.hitMatrix);
+          if (placeRequested) {
+            placeRequested = false;
+            model.position.copy(reticle.position);
+            // Keep the character upright and facing the user, rather than
+            // inheriting any tilt/roll from the detected surface transform.
+            const viewerPose = frame.getViewerPose(viewerSpace);
+            const viewMatrix = viewerPose?.transform?.matrix;
+            if (viewMatrix) {
+              const viewerForward = new THREE.Vector3(0, 0, -1).transformDirection(new THREE.Matrix4().fromArray(viewMatrix));
+              viewerForward.y = 0;
+              if (viewerForward.lengthSq() > 0.0001) {
+                viewerForward.normalize();
+                const yaw = Math.atan2(-viewerForward.x, -viewerForward.z);
+                model.quaternion.setFromAxisAngle(up, yaw);
+              } else model.quaternion.identity();
+            } else model.quaternion.identity();
+            model.visible = selected >= 0;
+            setPlaced(true);
+            setMessage(selected >= 0 ? 'Placed on the detected floor. Move the phone to scan and aim again.' : 'Choose a character to say hello.');
+            if (selected >= 0) playGreeting();
+          }
+        } else {
+          reticle.visible = false;
+          if (placeRequested) {
+            placeRequested = false;
+            setMessage('No floor detected under the aiming indicator. Slowly move your phone across a clear floor area.');
+          }
         }
       }
       mixer?.update(.016);
