@@ -23,11 +23,6 @@ export default function App() {
   const audioRef = useRef(null);
 
   useEffect(() => {
-    const viewer = viewerRef.current;
-    if (viewer) viewer.setAttribute('orientation', orientation);
-  }, [orientation]);
-
-  useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
     audioRef.current.preload = 'auto';
     const viewer = viewerRef.current;
@@ -168,10 +163,12 @@ export default function App() {
 
         <div style={{ position: 'relative', width: '100%', height: 'min(49svh, 440px)', minHeight: 290, borderRadius: 24, overflow: 'hidden', background: 'radial-gradient(ellipse at 50% 40%, #e4e9df, #d4dbce)', boxShadow: '0 12px 35px #20231f1c' }}>
           <model-viewer
-            ref={viewerRef}
+            ref={element => {
+              viewerRef.current = element;
+              if (element) element.setAttribute('orientation', orientation);
+            }}
             src={character.file}
             alt={character.detail + ' 3D character'}
-            orientation={orientation}
             ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
