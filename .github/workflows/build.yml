@@ -74,7 +74,7 @@ jobs:
                 Math.abs(scaleInfo.sourceHeight * scaleInfo.appliedScale - 1.68) > 0.03) {
               throw new Error('Character life-size scaling was not applied: ' + JSON.stringify(scaleInfo));
             }
-            const model = await viewer.getAttribute('src');
+            const model = await viewer.evaluate(el => el.src);
             if (!model || !model.endsWith('Business_Female_02.glb')) throw new Error('Default character GLB is not selected.');
             for (const path of [
               '/models/characters/Business_Female_02.glb',
@@ -88,7 +88,7 @@ jobs:
             await page.getByRole('button', { name: 'Next →' }).click();
             await page.waitForFunction(() => {
               const el = document.querySelector('model-viewer');
-              return el?.getAttribute('src')?.endsWith('Business_Male_01.glb') && el.loaded === true;
+              return el?.src?.endsWith('Business_Male_01.glb') && el.loaded === true;
             }, null, { timeout: 90000 });
             await page.screenshot({ path: 'helloar-model-viewer-mobile.png', fullPage: true });
             console.log('HOMEPAGE=200');
