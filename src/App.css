@@ -35,3 +35,10 @@
 .character-preview-canvas{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.character-preview-canvas canvas{display:block;width:100%!important;height:100%!important;background:transparent}
 
 .character-live-preview{pointer-events:auto!important;touch-action:none}.character-live-preview .character-preview-canvas{pointer-events:auto!important;touch-action:none;cursor:grab}.character-live-preview .character-preview-canvas:active{cursor:grabbing}.character-live-preview canvas{pointer-events:none!important}.camera-actions .inline-controls button{min-height:40px}.camera-actions .hint{font-size:11px;line-height:1.4}
+
+
+/* Immersive AR canvas fills the camera view; taps are passed to screen-space hit testing. */
+.scene.ar-scene{position:fixed;inset:0;z-index:1;pointer-events:auto;touch-action: manipulation}
+.scene.ar-scene canvas{position:absolute;inset:0;width:100vw!important;height:100svh!important;display:block;touch-action:manipulation;pointer-events:auto}
+.ar-top,.tip,.controls{z-index:3}
+.tip{bottom:96px}
