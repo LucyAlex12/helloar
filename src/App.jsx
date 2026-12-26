@@ -341,7 +341,7 @@ export default function App() {
       viewerSpace = null;
       pendingPlacements.splice(0).forEach(item => item.source?.cancel?.());
       renderer.setAnimationLoop(null);
-      renderer.domElement.removeEventListener('pointerdown', tap);
+      overlayRoot?.removeEventListener('pointerdown', tap);
       renderer.dispose();
       renderer.domElement.remove();
       if (api.current.renderer === renderer) api.current = {};
@@ -380,11 +380,12 @@ export default function App() {
       return;
     }
 
+    const overlayRoot = document.querySelector('.app');
     const tap = async event => {
       if (!renderer.xr.isPresenting || !viewerSpace || !ref) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      const y = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
+      if (event.target?.closest?.('button, a, input, select, textarea')) return;
+      const x = (event.clientX / innerWidth) * 2 - 1;
+      const y = -((event.clientY / innerHeight) * 2 - 1);
       if (!latestProjection) {
         setMessage('AR is still preparing. Tap the floor again in a moment.');
         return;
@@ -406,7 +407,7 @@ export default function App() {
         setMessage('Could not locate that spot. Try tapping a clear area of the floor.');
       }
     };
-    renderer.domElement.addEventListener('pointerdown', tap);
+    overlayRoot?.addEventListener('pointerdown', tap);
     renderer.setAnimationLoop((_, frame) => {
       if (frame && viewerSpace) {
         const currentView = frame.getViewerPose(viewerSpace)?.views?.[0];
