@@ -80,11 +80,14 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
             rig.arms.forEach(({bone,base,side,segment,child,baseDirection,baseWorld})=>{
               const sign=baseDirection ? Math.sign(baseDirection.x|| (side==='right'?-1:1)) : (side==='right'?-1:1);
               if(segment==='upper'&&child&&baseDirection&&baseWorld){
-                let target=new THREE.Vector3(sign*.38,-.91,.10);
-                if(wave&&side==='right')target.set(sign*.22,.96,.08);
-                else if(dance)target.set(sign*.58,.62,Math.sin(t*7+(side==='right'?0:Math.PI))*.22);
-                else if(jump)target.set(sign*.32,.92,.08);
-                else if(react)target.set(sign*.65,.58,.18);
+                let target=new THREE.Vector3(sign*.54,-.84,.10);
+                if(wave&&side==='right')target.set(sign*.72,.68,.08);
+                else if(dance)target.set(sign*.76,.52,Math.sin(t*7+(side==='right'?0:Math.PI))*.12);
+                else if(jump)target.set(sign*.68,.72,.08);
+                else if(react)target.set(sign*.76,.48,.12);
+                // Keep the upper arms outboard: inward-crossing arm poses make
+                // the hands clip through the chest on narrow character rigs.
+                target.x=sign*Math.max(Math.abs(target.x),.52);
                 target.normalize();
                 const deltaModel=new THREE.Quaternion().setFromUnitVectors(baseDirection,target);
                 const worldDelta=modelQ.clone().multiply(deltaModel).multiply(inverseModel);
@@ -93,9 +96,9 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
                 bone.quaternion.copy(parentWorld.multiply(desiredWorld));
               } else {
                 let z=0,x=0;
-                if(wave&&side==='right'&&segment==='fore'){z=Math.sin(t*10)*.35;x=.18;}
-                if(dance&&segment==='fore')x=Math.sin(t*7)*.3;
-                if(jump&&segment==='fore')z=sign*-.22;
+                if(wave&&side==='right'&&segment==='fore'){z=Math.sin(t*10)*.16;x=.08;}
+                if(dance&&segment==='fore')x=Math.sin(t*7)*.14;
+                if(jump&&segment==='fore')z=sign*-.12;
                 if(react&&segment==='fore')x=.22;
                 bone.quaternion.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z)));
               }
