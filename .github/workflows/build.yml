@@ -56,7 +56,8 @@ jobs:
               userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
             });
             const errors = [];
-            page.on('pageerror', error => errors.push(error.message));
+            page.on('pageerror', error => errors.push(error.stack || error.message));
+            page.on('console', message => { if (message.type() === 'error') errors.push('console: ' + message.text()); });
             const response = await page.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' });
             if (!response || !response.ok()) throw new Error('Hello AR homepage did not return HTTP 200.');
             await page.waitForFunction(() => customElements.get('model-viewer') && document.querySelector('model-viewer')?.loaded === true, null, { timeout: 90000 });
@@ -110,4 +111,5 @@ jobs:
           name: helloar-model-viewer-mobile-smoke-test
           path: helloar-model-viewer-mobile.png
           if-no-files-found: error
+          if: always()
           retention-days: 7
