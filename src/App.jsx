@@ -310,7 +310,8 @@ export default function App() {
       hitTestSource = null;
       reticle.visible = false;
       renderer.setAnimationLoop(null);
-      overlayRoot?.removeEventListener('pointerdown', tap);
+      overlayRoot?.removeEventListener('pointerup', tap);
+      session.removeEventListener('select', requestPlacement);
       renderer.dispose();
       renderer.domElement.remove();
       if (api.current.renderer === renderer) api.current = {};
@@ -333,13 +334,21 @@ export default function App() {
     }
 
     const overlayRoot = document.querySelector('.app');
-    const tap = event => {
-      if (!renderer.xr.isPresenting || !hitTestSource) return;
-      if (event.target?.closest?.('button, a, input, select, textarea')) return;
+    const requestPlacement = () => {
+      if (!renderer.xr.isPresenting) return;
       placeRequested = true;
-      setMessage('Locking the character onto the scanned floor point…');
+      setMessage(hitTestSource
+        ? 'Locking the character onto the floor point…'
+        : 'Starting floor detection… keep moving your phone slowly.');
     };
-    overlayRoot?.addEventListener('pointerdown', tap);
+    const tap = event => {
+      if (event.target?.closest?.('button, a, input, select, textarea')) return;
+      requestPlacement();
+    };
+    // WebXR select is the reliable input event for a screen tap in immersive AR.
+    // Keep the DOM overlay pointer handler as a fallback for browsers that expose it.
+    session.addEventListener('select', requestPlacement);
+    overlayRoot?.addEventListener('pointerup', tap);
     renderer.setAnimationLoop((_, frame) => {
       if (frame && hitTestSource && ref) {
         const results = frame.getHitTestResults(hitTestSource);
@@ -444,7 +453,7 @@ export default function App() {
             <button className="start" onClick={enterAR}>Hello AR <span>↗</span></button>
             {message && <small className="notice">{message}</small>}
           </div>
-          <footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer>
+          <footer>POINT · PLACE · SAY HELLO <span>01 / 02</span></footer>
         </section>
       ) : (
         <>
