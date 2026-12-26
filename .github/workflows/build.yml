@@ -41,7 +41,7 @@ jobs:
             if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
-          cat > /tmp/helloar-smoke.cjs <<'EOF'
+          cat > helloar-smoke.cjs <<'EOF'
           const { chromium } = require('playwright');
           (async () => {
             const browser = await chromium.launch({
@@ -94,7 +94,8 @@ jobs:
             if (errors.length) process.exit(1);
           })().catch(error => { console.error(error); process.exit(1); });
           EOF
-          node /tmp/helloar-smoke.cjs
+          node helloar-smoke.cjs
+          rm -f helloar-smoke.cjs
       - name: Upload browser smoke-test screenshot
         uses: actions/upload-artifact@v4
         with:
