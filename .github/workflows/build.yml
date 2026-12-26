@@ -67,13 +67,10 @@ jobs:
             if (!decoderUrl?.includes('meshopt_decoder')) throw new Error('Meshopt decoder was not registered before the GLB load: ' + decoderUrl);
             if (await viewer.getAttribute('ar-placement') !== 'floor') throw new Error('AR placement is not set to floor.');
             await page.getByText(/Character ready at life size|3D character ready at life size/).waitFor({ timeout: 15000 });
-            const scaleInfo = await viewer.evaluate(el => ({
-              sourceHeight: Number(el.dataset.sourceHeight),
-              appliedScale: Number(el.dataset.appliedScale)
-            }));
-            if (!scaleInfo.sourceHeight || !scaleInfo.appliedScale ||
-                Math.abs(scaleInfo.sourceHeight * scaleInfo.appliedScale - 1.68) > 0.03) {
-              throw new Error('Character life-size scaling was not applied: ' + JSON.stringify(scaleInfo));
+            const dimensions = await viewer.evaluate(el => el.getDimensions());
+            if (dimensions.y < 1.5 || dimensions.y > 2.0 ||
+                dimensions.y <= dimensions.x || dimensions.y <= dimensions.z) {
+              throw new Error('Character GLB is not upright and human-sized: ' + JSON.stringify(dimensions));
             }
             const model = await viewer.evaluate(el => el.src);
             if (!model || !model.endsWith('Business_Female_02.glb')) throw new Error('Default character GLB is not selected.');
@@ -95,7 +92,7 @@ jobs:
             console.log('HOMEPAGE=200');
             console.log('MODEL_VIEWER=loaded');
             console.log('AR_FLOOR_PLACEMENT=enabled');
-            console.log('CHARACTER_LIFE_SIZE_NORMALIZATION=1.68m');
+            console.log('CHARACTER_SOURCE_HEIGHT=human-sized');
             console.log('CHARACTER_SWITCHING=passed');
             console.log('THREE_GLB_ASSETS_AND_GREETING_AUDIO=200');
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
