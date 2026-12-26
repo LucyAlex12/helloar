@@ -100,20 +100,6 @@ export default function App() {
     }
   };
 
-  const sayHello = async () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    try {
-      await audio.play();
-      setStatus('Playing the Hello AR greeting.');
-    } catch (error) {
-      console.error('Greeting audio could not play:', error);
-      setStatus('Tap Say hello again to allow audio playback.');
-    }
-  };
-
   const character = characters[selected];
 
   return (
@@ -175,7 +161,6 @@ export default function App() {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
           <button onClick={placeInRoom} disabled={!ready || !arAvailable} style={{ ...buttonStyle, opacity: ready && arAvailable ? 1 : .55 }}>Place in my room ↗</button>
-          <button onClick={sayHello} style={{ ...buttonStyle, background: '#e2e8da', color: '#293226' }}>Say hello</button>
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
           <button onClick={() => choose(selected - 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>← Previous</button>
