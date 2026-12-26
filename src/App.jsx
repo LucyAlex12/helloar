@@ -92,6 +92,10 @@ export default function App() {
 
 
   const character = characters[selected];
+  const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  const modelUrl = 'https://helloar.helloar.workers.dev' + character.file;
+  const fallbackUrl = 'https://helloar.helloar.workers.dev/?ar-fallback=1';
+  const sceneViewerIntent = 'intent://arvr.google.com/scene-viewer/1.0?file=' + encodeURIComponent(modelUrl) + '&mode=ar_preferred&title=' + encodeURIComponent(character.name) + '#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';end;';
 
   return (
     <main className="app" style={{ minHeight: '100svh', height: 'auto', overflow: 'auto', background: '#f2efe9', color: '#20231f' }}>
@@ -127,10 +131,17 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           >
-            <button slot="ar-button" type="button" style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
-              Place in my room ↗
-            </button>
+            {!isAndroid && (
+              <button slot="ar-button" type="button" style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+                Place in my room ↗
+              </button>
+            )}
           </model-viewer>
+          {isAndroid && ready && (
+            <a href={sceneViewerIntent} style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', display: 'block', textDecoration: 'none', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 6 }}>
+              Place in my room ↗
+            </a>
+          )}
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
 
