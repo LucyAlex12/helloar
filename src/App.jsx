@@ -381,8 +381,11 @@ export default function App() {
           if (!candidate) continue;
           const hitMatrix = new THREE.Matrix4().fromArray(candidate.transform.matrix);
           const normal = new THREE.Vector3(0, 1, 0).transformDirection(hitMatrix);
-          // Ignore walls and steep surfaces: only accept a near-horizontal floor.
-          if (normal.y >= 0.72) { floorPose = { candidate, hitMatrix, normal }; break; }
+          // Accept the first valid ARCore hit pose. Some Android WebXR runtimes
+          // report hit-pose orientation axes differently, so a strict floor
+          // normal threshold can suppress every reticle even when tracking works.
+          floorPose = { candidate, hitMatrix, normal };
+          break;
         }
         if (floorPose) {
           lastFloorMatrix = floorPose.hitMatrix.clone();
