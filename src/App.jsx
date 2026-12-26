@@ -37,9 +37,20 @@ export default function App() {
         // Reapply that same 1.68 m target through Model Viewer's public scale API.
         viewer.scale = '1 1 1';
         await viewer.updateComplete;
+        const sourceDimensions = viewer.getDimensions?.();
+        // These character exports are Z-up rather than glTF's usual Y-up.
+        // Rotate Z into the vertical axis before calculating their life size.
+        if (sourceDimensions?.z > sourceDimensions.y * 1.25 &&
+            sourceDimensions.z > sourceDimensions.x) {
+          viewer.orientation = '0deg -90deg 0deg';
+          await viewer.updateComplete;
+        }
         const dimensions = viewer.getDimensions?.();
-        if (dimensions?.y > 0) {
-          const uniformScale = (1.68 / dimensions.y).toFixed(5);
+        const longestAxis = dimensions
+          ? Math.max(dimensions.x, dimensions.y, dimensions.z)
+          : 0;
+        if (longestAxis > 0) {
+          const uniformScale = (1.68 / longestAxis).toFixed(5);
           viewer.scale = `${uniformScale} ${uniformScale} ${uniformScale}`;
           await viewer.updateComplete;
           viewer.updateFraming?.();
