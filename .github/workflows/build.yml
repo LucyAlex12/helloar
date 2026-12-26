@@ -68,7 +68,8 @@ jobs:
             const modelHeight = Math.max(dimensions.x, dimensions.y, dimensions.z);
             if (Math.abs(modelHeight - 1.68) > 0.03) throw new Error('Character was not normalized to 1.68 m: ' + JSON.stringify(dimensions));
             const orientation = await viewer.getAttribute('orientation');
-            if (!orientation?.includes('-90deg')) throw new Error('Z-up character was not rotated upright: ' + orientation);
+            const axisDebug = await viewer.evaluate(el => ({ dimensions: el.dataset.sourceDimensions, corrected: el.dataset.orientationCorrected }));
+            if (!orientation?.includes('-90deg')) throw new Error('Z-up character was not rotated upright: ' + JSON.stringify({ orientation, axisDebug }));
             const model = await viewer.getAttribute('src');
             if (!model || !model.endsWith('Business_Female_02.glb')) throw new Error('Default character GLB is not selected.');
             for (const path of [
