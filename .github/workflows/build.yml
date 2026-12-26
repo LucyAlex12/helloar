@@ -62,6 +62,8 @@ jobs:
             await page.waitForFunction(() => customElements.get('model-viewer') && document.querySelector('model-viewer')?.loaded === true, null, { timeout: 90000 });
             const viewer = page.locator('model-viewer');
             if (await viewer.getAttribute('ar') === null) throw new Error('AR mode is not enabled.');
+            const decoderUrl = await viewer.evaluate(() => customElements.get('model-viewer').meshoptDecoderLocation);
+            if (!decoderUrl?.includes('meshopt_decoder')) throw new Error('Meshopt decoder was not registered before the GLB load: ' + decoderUrl);
             if (await viewer.getAttribute('ar-placement') !== 'floor') throw new Error('AR placement is not set to floor.');
             await page.getByText(/Character ready at life size|3D character ready at life size/).waitFor({ timeout: 15000 });
             const scaleInfo = await viewer.evaluate(el => ({
