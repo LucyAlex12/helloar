@@ -124,17 +124,11 @@ function CharacterPreview({ character, onReady, action = 'idle', actionId = 0 })
 }
 export default function App() {
   const [selected, setSelected] = useState(0);
-  const [previewAction, setPreviewAction] = useState('idle');
-  const [previewActionId, setPreviewActionId] = useState(0);
-  const animatePreview = action => { setPreviewAction(action); setPreviewActionId(id => id + 1); };
-  const [cameraOpen, setCameraOpen] = useState(false);
   const [started, setStarted] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [message, setMessage] = useState('');
   const [phone, setPhone] = useState(false);
   const [supported, setSupported] = useState(null);
-  const video = useRef(null);
-  const stream = useRef(null);
   const host = useRef(null);
   const api = useRef({});
   const audio = useRef(null);
@@ -147,79 +141,24 @@ export default function App() {
     audio.current.preload = 'auto';
     return () => {
       audio.current?.pause();
-      stream.current?.getTracks().forEach(track => track.stop());
       api.current.cleanup?.();
     };
   }, []);
-
-  useEffect(() => {
-    if (video.current && stream.current) {
-      video.current.srcObject = stream.current;
-      video.current.play().catch(error => console.warn('Camera video play blocked', error));
-    }
-  }, [cameraOpen]);
-
-  // The selected GLB preview is rendered by <model-viewer> directly in the camera page.
-
-
-  const stopPreview = () => {
-    stream.current?.getTracks().forEach(track => track.stop());
-    stream.current = null;
-  };
-
-  const resumeCamera = async () => {
-    try {
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-      stream.current = media;
-      if (video.current) {
-        video.current.srcObject = media;
-        await video.current.play().catch(() => {});
-      }
-    } catch (error) {
-      console.error('Camera preview could not resume', error);
-      setMessage('Camera preview could not resume. Reload and allow camera access.');
-    }
-  };
-
-  const openCamera = async () => {
-    if (!phone) {
-      setMessage('Open Hello AR on your phone to use the camera.');
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMessage('Camera access is unavailable. Open this page in Chrome on your Android phone using HTTPS.');
-      return;
-    }
-    try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
-      stream.current = media;
-      setCameraOpen(true);
-      setMessage('');
-    } catch (error) {
-      console.error('Hello AR camera permission failed', error);
-      setMessage(error.name === 'NotAllowedError' ? 'Allow camera access in your browser settings, then try again.' : 'Could not open the camera. Please try again.');
-    }
-  };
 
   const playGreeting = () => {
     if (!audio.current) return;
     audio.current.pause();
     audio.current.currentTime = 0;
-    animatePreview('wave');
     anim.current?.wave();
     audio.current.play().catch(error => console.error('Hello AR greeting playback failed:', error));
   };
 
   const enterAR = async () => {
     if (!navigator.xr) {
-      setMessage('Live camera preview works here, but markerless AR needs Chrome on a compatible Android phone.');
+      setMessage('AR is not available in this browser. Open this page in Chrome on a compatible Android phone with ARCore enabled.');
       return;
     }
     setMessage('Opening AR…');
-    stopPreview();
 
     // requestSession must be called directly from the user's tap, before any
     // dynamic imports or other awaited work can consume transient activation.
@@ -233,8 +172,7 @@ export default function App() {
       }).catch(error => { sessionError = error; return null; });
     } catch (error) {
       console.error('Hello AR session request failed', error);
-      setMessage('AR session could not start. Your browser allows camera access, but this phone may not support ARCore hit-testing.');
-      await resumeCamera();
+      setMessage('AR session could not start. This phone may not support ARCore floor detection.');
       return;
     }
 
@@ -251,8 +189,7 @@ export default function App() {
       console.error('Hello AR could not prepare its AR session', error);
       setMessage(error?.name === 'NotSupportedError'
         ? 'This phone/browser does not support AR hit-testing (ARCore). Camera permission alone is not enough.'
-        : `AR could not start: ${error?.name || 'Unknown error'}. Camera preview has been restored.`);
-      await resumeCamera();
+        : `AR could not start: ${error?.name || 'Unknown error'}. Check ARCore support and camera permission, then try again.`);
       return;
     }
 
@@ -383,22 +320,7 @@ export default function App() {
       if (api.current.renderer === renderer) api.current = {};
       setStarted(false);
       setPlaced(false);
-      setCameraOpen(true);
       setMessage('');
-      if (navigator.mediaDevices?.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } })
-          .then(async media => {
-            stream.current = media;
-            if (video.current) {
-              video.current.srcObject = media;
-              await video.current.play().catch(() => {});
-            }
-          })
-          .catch(error => {
-            console.warn('Could not resume camera preview after AR', error);
-            setMessage('Camera preview could not resume. Please reload and allow camera access.');
-          });
-      }
     });
 
     // Attach the session only after all lifecycle listeners are registered.
@@ -408,10 +330,9 @@ export default function App() {
       console.error('Hello AR could not attach the AR session', error);
       await session.end().catch(() => {});
       setStarted(false);
-      setMessage('Could not enter AR mode. Camera preview has been restored.');
+      setMessage('Could not enter AR mode. Check that this phone supports ARCore, then try again.');
       renderer.dispose();
       renderer.domElement.remove();
-      await resumeCamera();
       return;
     }
 
@@ -519,7 +440,7 @@ export default function App() {
           </div>
           <footer>HELLO AR <span>01 / 03</span></footer>
         </section>
-      ) : !cameraOpen && !started ? (
+      ) : !started ? (
         <section className="welcome mobile-welcome">
           <header><span className="brandmark">h.</span><span>HELLO AR</span></header>
           <div className="hero compact">
@@ -528,44 +449,6 @@ export default function App() {
             {message && <small className="notice">{message}</small>}
           </div>
           <footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer>
-        </section>
-      ) : cameraOpen ? (
-        <section className="camera-page">
-          <header className="camera-header">
-            <button className="back" onClick={() => { stopPreview(); setCameraOpen(false); setMessage(''); }}>‹</button>
-            <span className="brandmark">h.</span><b>HELLO AR</b>
-            <span className="live">CAMERA READY</span>
-          </header>
-          <div className={started ? "camera-frame ar-active" : "camera-frame"}>
-            <video ref={video} autoPlay muted playsInline />
-            <div className="character-live-preview" aria-label="Selected character preview">{selected >= 0 ? <CharacterPreview key={cast[selected].url} character={cast[selected]} action={previewAction} actionId={previewActionId} /> : <span>Choose a character to preview</span>}</div>
-            <div className="camera-overlay"><span>{started ? (placed ? message : "Tap the floor to place your character") : "Choose a character · your preview appears here"}</span><span className="camera-dot" /></div>
-          </div>
-          <div className="picker-heading"><b>Who should join you?</b><small>Swipe to choose</small></div>
-          <div className="character-picker" role="group" aria-label="Choose an AR character">
-            <button className={selected === -1 ? 'character-card selected' : 'character-card'} onClick={() => chooseCharacter(-1)}>
-              <span className="character-avatar none-avatar">−</span><b>None</b>
-            </button>
-            {cast.map((character, index) => (
-              <button key={character.name} className={selected === index ? 'character-card selected' : 'character-card'} onClick={() => chooseCharacter(index)}>
-                <span className="character-avatar" style={{ '--tone': character.color }}>✦</span><b>{character.name}</b>
-              </button>
-            ))}
-          </div>
-          <div className="camera-actions">
-            {message && <small className="notice">{message}</small>}
-            <div className="controls inline-controls">
-              <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
-              <button onClick={() => { animatePreview('reposition'); setPlaced(false); if (started) api.current.model?.clear(); }}>Reposition</button>
-              <button onClick={() => { animatePreview('remove'); setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
-              <button onClick={playGreeting}>Say hello</button>
-              <button onClick={() => animatePreview('wave')}>Wave</button>
-              <button onClick={() => animatePreview('dance')}>Dance</button>
-              <button onClick={() => animatePreview('jump')}>Jump</button>
-              {started && <button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit AR</button>}
-            </div>
-            <small className="hint">Drag the character to turn them. Tap to make them react.</small>
-          </div>
         </section>
       ) : (
         <>
