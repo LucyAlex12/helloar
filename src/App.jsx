@@ -42,7 +42,7 @@ export default function App() {
         // Rotate Z into the vertical axis before calculating their life size.
         if (sourceDimensions?.z > sourceDimensions.y * 1.25 &&
             sourceDimensions.z > sourceDimensions.x) {
-          viewer.orientation = '0deg -90deg 0deg';
+          viewer.setAttribute('orientation', '0deg -90deg 0deg');
           await viewer.updateComplete;
         }
         const dimensions = viewer.getDimensions?.();
