@@ -89,11 +89,17 @@ jobs:
               return el?.src?.endsWith('Business_Male_01.glb') && el.loaded === true;
             }, null, { timeout: 90000 });
             await page.screenshot({ path: 'helloar-model-viewer-mobile.png', fullPage: true });
+            await page.getByRole('button', { name: 'Next →' }).click();
+            await page.waitForFunction(() => {
+              const el = document.querySelector('model-viewer');
+              return el?.src?.endsWith('omalucy.glb') && el.loaded === true;
+            }, null, { timeout: 90000 });
             console.log('HOMEPAGE=200');
             console.log('MODEL_VIEWER=loaded');
             console.log('AR_FLOOR_PLACEMENT=enabled');
             console.log('CHARACTER_SOURCE_HEIGHT=human-sized');
             console.log('CHARACTER_SWITCHING=passed');
+            console.log('OMALUCY_GLB=loaded');
             console.log('THREE_GLB_ASSETS_AND_GREETING_AUDIO=200');
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
             await browser.close();
