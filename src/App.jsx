@@ -18,7 +18,6 @@ export default function App() {
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
   const [arAvailable, setArAvailable] = useState(false);
-  const [orientation, setOrientation] = useState('0deg 0deg 0deg');
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
 
@@ -34,29 +33,13 @@ export default function App() {
 
     const onLoad = async () => {
       try {
-        // The source GLBs were previously normalized to human height in Three.js.
-        // Reapply that same 1.68 m target through Model Viewer's public scale API.
+        // Normalize each GLB to a 1.68 m standing height, matching the original AR scene.
         viewer.scale = '1 1 1';
         await viewer.updateComplete;
-        const sourceDimensions = viewer.getDimensions?.();
-        viewer.dataset.sourceDimensions = JSON.stringify(sourceDimensions);
-        // These character exports are Z-up rather than glTF's usual Y-up.
-        // Rotate Z into the vertical axis before calculating their life size.
-        if (sourceDimensions?.z > sourceDimensions.y * 1.25 &&
-            sourceDimensions.z > sourceDimensions.x) {
-          viewer.dataset.orientationCorrected = 'true';
-          setOrientation('0deg -90deg 0deg');
-          viewer.setAttribute('orientation', '0deg -90deg 0deg');
-          await viewer.updateComplete;
-        } else {
-          viewer.dataset.orientationCorrected = 'false';
-        }
         const dimensions = viewer.getDimensions?.();
-        const longestAxis = dimensions
-          ? Math.max(dimensions.x, dimensions.y, dimensions.z)
-          : 0;
-        if (longestAxis > 0) {
-          const uniformScale = (1.68 / longestAxis).toFixed(5);
+        const height = dimensions?.y || 0;
+        if (height > 0) {
+          const uniformScale = (1.68 / height).toFixed(5);
           viewer.scale = `${uniformScale} ${uniformScale} ${uniformScale}`;
           await viewer.updateComplete;
           viewer.updateFraming?.();
@@ -106,11 +89,7 @@ export default function App() {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
     setArAvailable(false);
-    setOrientation('0deg 0deg 0deg');
-    if (viewerRef.current) {
-      viewerRef.current.scale = '1 1 1';
-      viewerRef.current.setAttribute('orientation', '0deg 0deg 0deg');
-    }
+    if (viewerRef.current) viewerRef.current.scale = '1 1 1';
     setStatus('Loading character…');
   };
 
@@ -167,10 +146,7 @@ export default function App() {
 
         <div style={{ position: 'relative', width: '100%', height: 'min(49svh, 440px)', minHeight: 290, borderRadius: 24, overflow: 'hidden', background: 'radial-gradient(ellipse at 50% 40%, #e4e9df, #d4dbce)', boxShadow: '0 12px 35px #20231f1c' }}>
           <model-viewer
-            ref={element => {
-              viewerRef.current = element;
-              if (element) element.setAttribute('orientation', orientation);
-            }}
+            ref={viewerRef}
             src={character.file}
             alt={character.detail + ' 3D character'}
             ar-modes="webxr scene-viewer quick-look"
