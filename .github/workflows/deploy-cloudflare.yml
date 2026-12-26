@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           BASE="https://helloar.helloar.workers.dev"
           curl --fail --silent --show-error --location --retry 8 --retry-delay 5 "$BASE/" -o /tmp/helloar-index.html
-          grep -q 'model-viewer' /tmp/helloar-index.html
+          grep -q 'Hello AR' /tmp/helloar-index.html
           JS_PATH=$(grep -oE 'src="/assets/[^"]+\.js"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
           CSS_PATH=$(grep -oE 'href="/assets/[^"]+\.css"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
           test -n "$JS_PATH"
