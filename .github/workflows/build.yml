@@ -59,7 +59,7 @@ jobs:
             page.on('pageerror', error => errors.push(error.message));
             const response = await page.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' });
             if (!response || !response.ok()) throw new Error('Hello AR homepage did not return HTTP 200.');
-            await page.waitForFunction(() => customElements.get('model-viewer') && document.querySelector('model-viewer')?.loaded === true, { timeout: 90000 });
+            await page.waitForFunction(() => customElements.get('model-viewer') && document.querySelector('model-viewer')?.loaded === true, null, { timeout: 90000 });
             const viewer = page.locator('model-viewer');
             if (await viewer.getAttribute('ar') === null) throw new Error('AR mode is not enabled.');
             if (await viewer.getAttribute('ar-placement') !== 'floor') throw new Error('AR placement is not set to floor.');
@@ -81,7 +81,7 @@ jobs:
             await page.waitForFunction(() => {
               const el = document.querySelector('model-viewer');
               return el?.getAttribute('src')?.endsWith('Business_Male_01.glb') && el.loaded === true;
-            }, { timeout: 90000 });
+            }, null, { timeout: 90000 });
             await page.screenshot({ path: 'helloar-model-viewer-mobile.png', fullPage: true });
             console.log('HOMEPAGE=200');
             console.log('MODEL_VIEWER=loaded');
