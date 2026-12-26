@@ -28,7 +28,9 @@ export default function App() {
 
     const onLoad = () => {
       setReady(true);
-      setStatus('Character ready. Tap “Place in my room” to start AR.');
+      setStatus(viewer.canActivateAR
+        ? 'Character ready. Tap “Place in my room” to position them on the floor.'
+        : '3D character ready. AR is not available in this browser/device; try Chrome on an ARCore Android phone or Safari on iPhone.');
     };
     const onError = () => {
       setReady(false);
@@ -38,7 +40,7 @@ export default function App() {
       const next = event.detail?.status;
       if (next === 'session-started') setStatus('AR is open. Move your phone slowly and tap the floor to place your character.');
       else if (next === 'object-placed') setStatus('Your character is in the room!');
-      else if (next === 'failed') setStatus('AR could not start on this device. You can still view the 3D character here.');
+      else if (next === 'failed') setStatus('AR could not start on this device. Check camera permission and AR support; the 3D preview remains available.');
       else if (next === 'not-presenting') setStatus('3D preview ready. You can enter AR again whenever you like.');
     };
     viewer.addEventListener('load', onLoad);
@@ -61,7 +63,11 @@ export default function App() {
   const placeInRoom = () => {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    if (typeof viewer.activateAR === 'function') {
+    if (!ready) {
+      setStatus('Wait for the character to finish loading before opening AR.');
+      return;
+    }
+    if (typeof viewer.activateAR === 'function' && viewer.canActivateAR) {
       try {
         viewer.activateAR();
       } catch (error) {
@@ -69,7 +75,7 @@ export default function App() {
         setStatus('AR could not start. Check camera permission and device AR support.');
       }
     } else {
-      setStatus('The AR viewer is still loading. Please try again in a moment.');
+      setStatus('AR is unavailable on this device/browser. The 3D character preview and greeting still work.');
     }
   };
 
@@ -124,7 +130,7 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           >
-            <button slot="ar-button" style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>
+            <button slot="ar-button" disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>
               Place in my room ↗
             </button>
           </model-viewer>
@@ -150,7 +156,7 @@ export default function App() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-          <button onClick={placeInRoom} style={buttonStyle}>Place in my room ↗</button>
+          <button onClick={placeInRoom} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55 }}>Place in my room ↗</button>
           <button onClick={sayHello} style={{ ...buttonStyle, background: '#e2e8da', color: '#293226' }}>Say hello</button>
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
