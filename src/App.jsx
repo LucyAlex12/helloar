@@ -200,6 +200,7 @@ export default function App() {
     const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    renderer.setClearColor(0x000000, 0);
     renderer.setSize(innerWidth, innerHeight);
     renderer.xr.enabled = true;
     renderer.xr.setReferenceSpaceType('local');
@@ -235,6 +236,7 @@ export default function App() {
     scene.add(reticle);
     let mixer, viewerSpace, ref, hitTestSource = null, loadToken = 0, pose = null;
     let placeRequested = false;
+    let placeRequestedAt = 0;
     let hasPlacement = false;
     const up = new THREE.Vector3(0, 1, 0);
 
@@ -337,6 +339,7 @@ export default function App() {
     const requestPlacement = () => {
       if (!renderer.xr.isPresenting) return;
       placeRequested = true;
+      placeRequestedAt = performance.now();
       setMessage(hitTestSource
         ? 'Locking the character onto the floor point…'
         : 'Starting floor detection… keep moving your phone slowly.');
@@ -389,9 +392,12 @@ export default function App() {
           }
         } else {
           reticle.visible = false;
-          if (placeRequested) {
+          // Keep a tap queued while hit-test results briefly disappear. ARCore
+          // can drop a frame while tracking adjusts; clearing the request on
+          // the very next empty frame made taps appear to do nothing.
+          if (placeRequested && performance.now() - placeRequestedAt > 5000) {
             placeRequested = false;
-            setMessage('No floor detected under the aiming indicator. Slowly move your phone across a clear floor area.');
+            setMessage('I could not lock onto a floor point yet. Aim at a clear, well-lit floor and tap Place again.');
           }
         }
       }
@@ -414,7 +420,7 @@ export default function App() {
     });
 
     api.current = {
-      renderer, model, loadCharacter,
+      renderer, model, loadCharacter, requestPlacement,
       cleanup: () => {
         loadToken++;
         renderer.setAnimationLoop(null);
@@ -460,6 +466,7 @@ export default function App() {
           <div className="ar-top"><span>HELLO AR</span><button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit</button></div>
           <div className="tip">{placed ? message : 'Tap a spot on the floor to place your character'}</div>
           <div className="controls">
+            <button onClick={() => api.current.requestPlacement?.()}>Place</button>
             <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
             <button onClick={() => { setPlaced(false); if (api.current.model) api.current.model.visible = false; }}>Reposition</button>
             <button onClick={() => { setPlaced(false); if (api.current.model) { api.current.model.visible = false; api.current.model.clear(); } audio.current?.pause(); }}>Remove</button>
