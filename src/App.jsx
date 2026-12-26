@@ -24,33 +24,38 @@ export default function App() {
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
     audioRef.current.preload = 'auto';
+    return () => audioRef.current?.pause();
+  }, []);
+
+  // A fresh viewer per character prevents stale load and AR capability state.
+  useEffect(() => {
     const viewer = viewerRef.current;
+    setReady(false);
+    setArAvailable(false);
+    setStatus('Loading character…');
     if (!viewer) return;
-    // React treats unknown custom-element boolean props inconsistently; set these
-    // boolean attributes directly so Model Viewer receives them as real attributes.
+
     viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
 
     const onLoad = () => {
-      // The source characters are already authored at approximately human height.
-      // Read dimensions for diagnostics only; avoid mutating the loaded scene graph.
       const dimensions = viewer.getDimensions?.();
       viewer.dataset.sourceHeight = String(dimensions?.y || 0);
       const supportsAR = Boolean(viewer.canActivateAR);
       setArAvailable(supportsAR);
       setReady(true);
       setStatus(supportsAR
-        ? 'Character ready at life size. Tap “Place in my room” to position them on the floor.'
-        : '3D character ready at life size. AR is not available in this browser/device; try Chrome on an ARCore Android phone or Safari on iPhone.');
+        ? 'Character ready. Tap “Place in my room” once, then tap the floor when the AR camera opens.'
+        : '3D character ready. AR is unavailable in this browser/device; use Chrome on a supported Android phone or Safari on iPhone.');
     };
     const onError = () => {
       setReady(false);
       setArAvailable(false);
-      setStatus('This character could not load. Check that its GLB file is available, then try another character.');
+      setStatus('This character could not load. Check your connection and try selecting it again.');
     };
     const onARStatus = event => {
       const next = event.detail?.status;
-      if (next === 'session-started') setStatus('AR is open. Move your phone slowly and tap the floor to place your character.');
+      if (next === 'session-started') setStatus('AR camera opened. Move your phone slowly, wait for the floor to be detected, then tap the floor once.');
       else if (next === 'object-placed') {
         setStatus('Your character is in the room! Playing the greeting…');
         const audio = audioRef.current;
@@ -59,9 +64,11 @@ export default function App() {
           audio.currentTime = 0;
           audio.play().catch(() => setStatus('Your character is placed. Your phone blocked automatic audio playback.'));
         }
+      } else if (next === 'failed') {
+        setStatus('AR did not open. Check camera permission, close any other app using the camera, then try once more.');
+      } else if (next === 'not-presenting') {
+        setStatus('AR closed. Your character is ready to place again.');
       }
-      else if (next === 'failed') setStatus('AR could not start on this device. Check camera permission and AR support; the 3D preview remains available.');
-      else if (next === 'not-presenting') setStatus('3D preview ready. You can enter AR again whenever you like.');
     };
     viewer.addEventListener('load', onLoad);
     viewer.addEventListener('error', onError);
@@ -70,34 +77,14 @@ export default function App() {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
       viewer.removeEventListener('ar-status', onARStatus);
-      audioRef.current?.pause();
     };
-  }, []);
+  }, [selected]);
 
   const choose = index => {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
     setArAvailable(false);
     setStatus('Loading character…');
-  };
-
-  const placeInRoom = () => {
-    const viewer = viewerRef.current;
-    if (!viewer) return;
-    if (!ready) {
-      setStatus('Wait for the character to finish loading before opening AR.');
-      return;
-    }
-    if (typeof viewer.activateAR === 'function' && arAvailable) {
-      try {
-        viewer.activateAR();
-      } catch (error) {
-        console.error('Could not launch model-viewer AR:', error);
-        setStatus('AR could not start. Check camera permission and device AR support.');
-      }
-    } else {
-      setStatus('AR is unavailable on this device/browser. The 3D character preview and greeting still work.');
-    }
   };
 
   const character = characters[selected];
@@ -120,9 +107,10 @@ export default function App() {
         <div style={{ position: 'relative', width: '100%', height: 'min(49svh, 440px)', minHeight: 290, borderRadius: 24, overflow: 'hidden', background: 'radial-gradient(ellipse at 50% 40%, #e4e9df, #d4dbce)', boxShadow: '0 12px 35px #20231f1c' }}>
           <model-viewer
             ref={viewerRef}
+            key={character.file}
             src={character.file}
             alt={character.detail + ' 3D character'}
-            ar-modes="webxr scene-viewer quick-look"
+            ar-modes="scene-viewer webxr quick-look"
             ar-placement="floor"
             ar-scale="auto"
             touch-action="pan-y"
@@ -157,12 +145,7 @@ export default function App() {
               <strong style={{ fontSize: 10 }}>{item.name}</strong>
             </button>
           ))}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-          <button onClick={placeInRoom} disabled={!ready || !arAvailable} style={{ ...buttonStyle, opacity: ready && arAvailable ? 1 : .55 }}>Place in my room ↗</button>
-        </div>
-        <div style={{ display: 'flex', gap: 9 }}>
+        </div><div style={{ display: 'flex', gap: 9 }}>
           <button onClick={() => choose(selected - 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>← Previous</button>
           <button onClick={() => choose(selected + 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>Next →</button>
         </div>
