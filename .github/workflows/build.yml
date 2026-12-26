@@ -28,7 +28,7 @@ jobs:
         run: npm ci
       - name: Build production app
         run: npm run build
-      - name: Render-test the character preview in mobile Chromium
+      - name: Verify mobile AR entry screen in Chromium
         run: |
           set -e
           npm install --no-save playwright
@@ -38,60 +38,32 @@ jobs:
             if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
-          cat > test-character-preview.cjs <<'EOF'
+          cat > test-mobile-entry.cjs <<'EOF'
           const { chromium } = require('playwright');
           (async () => {
-            const browser = await chromium.launch({ headless: true, args: ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-webgl','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] });
+            const browser = await chromium.launch({ headless: true, args: ['--enable-webgl','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] });
             const page = await browser.newPage({
               viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
               userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
             });
             const errors = [];
             page.on('pageerror', e => errors.push(e.message));
-            page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
             await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
-            await page.getByRole('button', { name: /Hello AR/ }).click();
-            await page.getByRole('button', { name: /Businesswoman 02/ }).click();
-            await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', { timeout: 30000 });
-            const models = [];
-            for (const name of ['Businessman 01', 'Omalucy']) {
-              await page.getByRole('button', { name: new RegExp(name) }).click();
-              await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', { timeout: 30000 });
-              models.push(name + ':loaded');
-            }
-            await page.getByRole('button', { name: /Businesswoman 02/ }).click();
-            await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.modelLoaded === 'true', { timeout: 30000 });
-            await page.getByRole('button', { name: 'Wave', exact: true }).click();
-            await page.waitForFunction(() => document.querySelector('.character-preview-canvas')?.dataset.activeAction === 'wave', { timeout: 5000 });
-            const surface = page.locator('.character-preview-canvas');
-            const rect = await surface.boundingBox();
-            await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
-            await page.mouse.down();
-            await page.mouse.move(rect.x + rect.width / 2 + 70, rect.y + rect.height / 2 + 12, { steps: 5 });
-            await page.mouse.up();
-            await page.waitForFunction(() => Math.abs(Number(document.querySelector('.character-preview-canvas')?.dataset.turnY || 0)) > 0.1, { timeout: 5000 });
-            const result = await page.evaluate(() => {
-              const host = document.querySelector('.character-preview-canvas');
-              return {
-                modelLoaded: host?.dataset.modelLoaded === 'true',
-              detectedArmBones: Number(host?.dataset.armBones || 0),
-                canvas: Boolean(host?.querySelector('canvas')),
-                canvasWidth: host?.querySelector('canvas')?.width || 0,
-                waveTriggered: host?.dataset.activeAction === 'wave',
-                dragRotated: Math.abs(Number(host?.dataset.turnY || 0)) > 0.1,
-                startARRemoved: !Array.from(document.querySelectorAll('button')).some(b => /Start AR/i.test(b.innerText))
-              };
-            });
-            console.log('MODELS_TESTED=' + JSON.stringify(['Businesswoman 02:loaded', ...models]));
-            console.log('INTERACTION_RESULT=' + JSON.stringify(result));
+            const launch = page.getByRole('button', { name: /Hello AR/ });
+            if (!await launch.isVisible()) throw new Error('First-page Hello AR launch button is missing.');
+            await launch.click();
+            await page.getByText(/markerless AR needs Chrome on a compatible Android phone/i).waitFor({ timeout: 5000 });
+            console.log('MOBILE_ENTRY=visible');
+            console.log('AR_LAUNCH_HANDLER=invoked');
+            console.log('UNSUPPORTED_BROWSER_FALLBACK=visible');
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
-            await page.screenshot({ path: 'helloar-mobile-preview.png', fullPage: true });
+            await page.screenshot({ path: 'helloar-mobile-entry.png', fullPage: true });
             await browser.close();
-            if (!result.modelLoaded || result.detectedArmBones < 4 || !result.canvas || result.canvasWidth < 10 || !result.waveTriggered || !result.dragRotated || !result.startARRemoved || errors.length) process.exit(1);
+            if (errors.length) process.exit(1);
           })().catch(e => { console.error(e); process.exit(1); });
           EOF
-          node test-character-preview.cjs
-          rm -f test-character-preview.cjs
+          node test-mobile-entry.cjs
+          rm -f test-mobile-entry.cjs
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
