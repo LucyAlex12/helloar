@@ -57,7 +57,7 @@ export default function App() {
         if (audio) {
           audio.pause();
           audio.currentTime = 0;
-          audio.play().catch(() => setStatus('Your character is placed. Tap “Say hello” to hear the greeting.'));
+          audio.play().catch(() => setStatus('Your character is placed. Your phone blocked automatic audio playback.'));
         }
       }
       else if (next === 'failed') setStatus('AR could not start on this device. Check camera permission and AR support; the 3D preview remains available.');
