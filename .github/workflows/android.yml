@@ -1,4 +1,4 @@
-name: Build native Android ARCore app
+name: Build native Android ARCore app (APK)
 
 on:
   push:
