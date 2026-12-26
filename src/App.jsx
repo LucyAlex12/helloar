@@ -261,6 +261,8 @@ export default function App() {
     setStarted(true);
     setCameraOpen(false);
     setMessage('Tap the floor in the camera view to place your character.');
+    // Let React unmount the camera preview renderer before creating the AR WebGL context.
+    await new Promise(resolve => requestAnimationFrame(resolve));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
