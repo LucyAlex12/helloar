@@ -73,6 +73,9 @@ export default function App() {
     viewer.addEventListener('load', onLoad);
     viewer.addEventListener('error', onError);
     viewer.addEventListener('ar-status', onARStatus);
+    // If a cached GLB finished before React attached listeners, don't leave
+    // the placement control disabled waiting for a load event that already fired.
+    if (viewer.loaded) onLoad();
     return () => {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
