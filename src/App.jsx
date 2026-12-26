@@ -26,6 +26,10 @@ export default function App() {
     audioRef.current.preload = 'auto';
     const viewer = viewerRef.current;
     if (!viewer) return;
+    // React treats unknown custom-element boolean props inconsistently; set these
+    // boolean attributes directly so Model Viewer receives them as real attributes.
+    viewer.setAttribute('ar', '');
+    viewer.setAttribute('camera-controls', '');
 
     const onLoad = async () => {
       try {
@@ -145,11 +149,9 @@ export default function App() {
             ref={viewerRef}
             src={character.file}
             alt={character.detail + ' 3D character'}
-            ar=""
             ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
-            camera-controls=""
             touch-action="pan-y"
             shadow-intensity="1"
             exposure="1"
