@@ -122,7 +122,6 @@ export default function App() {
         <header style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, letterSpacing: 2, fontWeight: 800 }}>
           <span style={{ background: '#222a23', color: '#c4ef85', borderRadius: '50%', width: 35, height: 35, display: 'grid', placeItems: 'center', fontSize: 22 }}>h.</span>
           <span>HELLO AR</span>
-          <span style={{ marginLeft: 'auto', color: '#888d83', fontSize: 9 }}>FREE WEB AR</span>
         </header>
 
         <div style={{ marginTop: 12 }}>
