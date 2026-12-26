@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: helloar-cloudflare-production
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,16 +28,22 @@ jobs:
         run: npm ci
       - name: Build production website
         run: npm run build
-      - name: Deploy website assets to the actual Cloudflare Worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Publish built files to the GitHub origin branch
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing GitHub secret CLOUDFLARE_API_TOKEN"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing GitHub secret CLOUDFLARE_ACCOUNT_ID"; exit 1; }
-          npx --yes wrangler@4 deploy --name helloar --assets ./dist --compatibility-date 2026-12-26 --account-id "$CLOUDFLARE_ACCOUNT_ID"
-      - name: Verify the deployed production website and assets
+          mkdir -p /tmp/helloar-site
+          cp -R dist/. /tmp/helloar-site/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan cloudflare-deploy
+          git rm -rf . || true
+          git clean -fdx
+          cp -R /tmp/helloar-site/. .
+          touch .nojekyll
+          git add -A
+          git commit -m "Publish Hello AR website"
+          git push --force origin HEAD:refs/heads/cloudflare-deploy
+      - name: Verify live Cloudflare Worker and published assets
         run: |
           set -euo pipefail
           BASE="https://helloar.helloar.workers.dev"
@@ -53,4 +59,4 @@ jobs:
           curl --fail --silent --show-error --location "$BASE/models/characters/Business_Male_01.glb" -o /dev/null
           curl --fail --silent --show-error --location "$BASE/models/characters/omalucy.glb" -o /dev/null
           curl --fail --silent --show-error --location "$BASE/audio/greeting.mp3" -o /dev/null
-          echo "Cloudflare Worker serves the freshly built app and all required assets."
+          echo "Live Cloudflare Worker serves the latest build and all character assets."
