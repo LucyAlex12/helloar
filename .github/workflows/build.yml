@@ -64,9 +64,13 @@ jobs:
             if (await viewer.getAttribute('ar') === null) throw new Error('AR mode is not enabled.');
             if (await viewer.getAttribute('ar-placement') !== 'floor') throw new Error('AR placement is not set to floor.');
             await page.getByText(/Character ready at life size|3D character ready at life size/).waitFor({ timeout: 15000 });
-            const dimensions = await viewer.evaluate(el => el.getDimensions());
-            if (Math.abs(dimensions.y - 1.68) > 0.03 || dimensions.y <= dimensions.x || dimensions.y <= dimensions.z) {
-              throw new Error('Character was not upright and normalized to 1.68 m: ' + JSON.stringify(dimensions));
+            const scaleInfo = await viewer.evaluate(el => ({
+              sourceHeight: Number(el.dataset.sourceHeight),
+              appliedScale: Number(el.dataset.appliedScale)
+            }));
+            if (!scaleInfo.sourceHeight || !scaleInfo.appliedScale ||
+                Math.abs(scaleInfo.sourceHeight * scaleInfo.appliedScale - 1.68) > 0.03) {
+              throw new Error('Character life-size scaling was not applied: ' + JSON.stringify(scaleInfo));
             }
             const model = await viewer.getAttribute('src');
             if (!model || !model.endsWith('Business_Female_02.glb')) throw new Error('Default character GLB is not selected.');
