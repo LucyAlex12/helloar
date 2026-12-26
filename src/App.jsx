@@ -149,11 +149,10 @@ export default function App() {
             loading="eager"
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
-          >
-            <button type="button" onClick={startAR} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
-              {status === 'Opening AR…' ? 'Opening AR…' : 'Place in my room ↗'}
-            </button>
-          </model-viewer>
+          />
+          <button type="button" onClick={startAR} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+            {status === 'Opening AR…' ? 'Opening AR…' : 'Place in my room ↗'}
+          </button>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
 
