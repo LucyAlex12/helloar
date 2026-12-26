@@ -90,32 +90,16 @@ export default function App() {
   };
 
   const startAR = () => {
-    const viewer = viewerRef.current;
-    if (!viewer || !ready) return;
-    if (!viewer.canActivateAR) {
-      setStatus('AR is not available in this browser. Open this page in Chrome and check Google Play Services for AR.');
-      return;
-    }
+    if (!ready) return;
+    // This is the model-viewer's native slotted AR button. Do not call
+    // activateAR() again here: the component handles this exact click itself.
     setStatus('Sending the character to Google Scene Viewer…');
     clearTimeout(arLaunchTimer.current);
     arLaunchTimer.current = setTimeout(() => {
-      setStatus('Google Scene Viewer did not open. Update or enable the Google app and Google Play Services for AR, then tap the AR cube icon in the model preview.');
-    }, 9000);
-    try {
-      // Keep activation synchronous with the user's tap for Android user-activation rules.
-      const result = viewer.activateAR();
-      if (result && typeof result.catch === 'function') {
-        result.catch(error => {
-          clearTimeout(arLaunchTimer.current);
-          console.error('Hello AR activation failed:', error);
-          setStatus('AR launch failed: ' + (error?.message || 'Android could not open Scene Viewer.'));
-        });
+      if (document.visibilityState === 'visible') {
+        setStatus('Google Scene Viewer did not open. Update or enable the Google app and Google Play Services for AR, then try again.');
       }
-    } catch (error) {
-      clearTimeout(arLaunchTimer.current);
-      console.error('Hello AR activation failed:', error);
-      setStatus('AR launch failed: ' + (error?.message || 'Android could not open Scene Viewer.'));
-    }
+    }, 9000);
   };
 
   const character = characters[selected];
