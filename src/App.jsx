@@ -35,18 +35,14 @@ export default function App() {
     setStatus('Loading character…');
     if (!viewer) return;
 
-    viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
 
     const onLoad = () => {
       const dimensions = viewer.getDimensions?.();
       viewer.dataset.sourceHeight = String(dimensions?.y || 0);
-      const supportsAR = Boolean(viewer.canActivateAR);
-      setArAvailable(supportsAR);
+      setArAvailable(true);
       setReady(true);
-      setStatus(supportsAR
-        ? 'Character ready. Tap “Place in my room” once, then tap the floor when the AR camera opens.'
-        : '3D character ready. AR is unavailable in this browser/device; use Chrome on a supported Android phone or Safari on iPhone.');
+      setStatus('Character ready. Tap “Place in my room” once, then tap the floor when the AR camera opens.');
     };
     const onError = () => {
       setReady(false);
@@ -113,6 +109,7 @@ export default function App() {
             key={character.file}
             src={character.file}
             alt={character.detail + ' 3D character'}
+            ar
             ar-modes="scene-viewer webxr quick-look"
             ar-placement="floor"
             ar-scale="auto"
@@ -125,7 +122,7 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           >
-            <button slot="ar-button" disabled={!ready || !arAvailable} style={{ ...buttonStyle, opacity: ready && arAvailable ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>
+            <button slot="ar-button" disabled={!ready} style={{ ...buttonStyle, opacity: ready && arAvailable ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>
               Place in my room ↗
             </button>
           </model-viewer>
