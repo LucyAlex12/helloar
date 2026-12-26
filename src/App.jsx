@@ -23,6 +23,11 @@ export default function App() {
   const audioRef = useRef(null);
 
   useEffect(() => {
+    const viewer = viewerRef.current;
+    if (viewer) viewer.setAttribute('orientation', orientation);
+  }, [orientation]);
+
+  useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
     audioRef.current.preload = 'auto';
     const viewer = viewerRef.current;
