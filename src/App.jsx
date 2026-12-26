@@ -17,6 +17,7 @@ export default function App() {
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
+  const [arAvailable, setArAvailable] = useState(false);
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
 
@@ -26,14 +27,32 @@ export default function App() {
     const viewer = viewerRef.current;
     if (!viewer) return;
 
-    const onLoad = () => {
+    const onLoad = async () => {
+      try {
+        // The source GLBs were previously normalized to human height in Three.js.
+        // Reapply that same 1.68 m target through Model Viewer's public scale API.
+        viewer.scale = '1 1 1';
+        await viewer.updateComplete;
+        const dimensions = viewer.getDimensions?.();
+        if (dimensions?.y > 0) {
+          const uniformScale = (1.68 / dimensions.y).toFixed(5);
+          viewer.scale = `${uniformScale} ${uniformScale} ${uniformScale}`;
+          await viewer.updateComplete;
+          viewer.updateFraming?.();
+        }
+      } catch (error) {
+        console.warn('Could not normalize character scale; using the GLB source scale.', error);
+      }
+      const supportsAR = Boolean(viewer.canActivateAR);
+      setArAvailable(supportsAR);
       setReady(true);
-      setStatus(viewer.canActivateAR
-        ? 'Character ready. Tap “Place in my room” to position them on the floor.'
-        : '3D character ready. AR is not available in this browser/device; try Chrome on an ARCore Android phone or Safari on iPhone.');
+      setStatus(supportsAR
+        ? 'Character ready at life size. Tap “Place in my room” to position them on the floor.'
+        : '3D character ready at life size. AR is not available in this browser/device; try Chrome on an ARCore Android phone or Safari on iPhone.');
     };
     const onError = () => {
       setReady(false);
+      setArAvailable(false);
       setStatus('This character could not load. Check that its GLB file is available, then try another character.');
     };
     const onARStatus = event => {
@@ -57,6 +76,8 @@ export default function App() {
   const choose = index => {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
+    setArAvailable(false);
+    if (viewerRef.current) viewerRef.current.scale = '1 1 1';
     setStatus('Loading character…');
   };
 
@@ -67,7 +88,7 @@ export default function App() {
       setStatus('Wait for the character to finish loading before opening AR.');
       return;
     }
-    if (typeof viewer.activateAR === 'function' && viewer.canActivateAR) {
+    if (typeof viewer.activateAR === 'function' && arAvailable) {
       try {
         viewer.activateAR();
       } catch (error) {
@@ -117,7 +138,7 @@ export default function App() {
             src={character.file}
             alt={character.detail + ' 3D character'}
             ar
-            ar-modes="scene-viewer webxr quick-look"
+            ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
             camera-controls
@@ -130,7 +151,7 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           >
-            <button slot="ar-button" disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>
+            <button slot="ar-button" disabled={!ready || !arAvailable} style={{ ...buttonStyle, opacity: ready && arAvailable ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>
               Place in my room ↗
             </button>
           </model-viewer>
@@ -156,7 +177,7 @@ export default function App() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-          <button onClick={placeInRoom} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55 }}>Place in my room ↗</button>
+          <button onClick={placeInRoom} disabled={!ready || !arAvailable} style={{ ...buttonStyle, opacity: ready && arAvailable ? 1 : .55 }}>Place in my room ↗</button>
           <button onClick={sayHello} style={{ ...buttonStyle, background: '#e2e8da', color: '#293226' }}>Say hello</button>
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
