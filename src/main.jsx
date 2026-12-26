@@ -3,20 +3,24 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
-// Do not block React rendering on the 3D viewer or its decoder.
-// The viewer is loaded independently by index.html; configure Meshopt once defined.
-customElements.whenDefined('model-viewer').then(() => {
-  const viewer = customElements.get('model-viewer')
-  if (viewer) {
-    viewer.meshoptDecoderLocation =
-      'https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.js'
-  }
-}).catch(error => {
-  console.error('Model Viewer setup failed:', error)
-})
+const root = document.getElementById('root')
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// Configure the optional 3D viewer after the React interface is already visible.
+if (typeof customElements !== 'undefined') {
+  customElements.whenDefined('model-viewer').then(() => {
+    const viewer = customElements.get('model-viewer')
+    if (viewer) {
+      viewer.meshoptDecoderLocation =
+        'https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.js'
+    }
+  }).catch(error => {
+    console.error('Model Viewer setup failed:', error)
+  })
+}
