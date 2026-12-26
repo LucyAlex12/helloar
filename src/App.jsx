@@ -308,12 +308,15 @@ export default function App() {
         // mobile WebXR implementations dispatch before listeners are ready.
         viewerSpace = await session.requestReferenceSpace('viewer');
         ref = await session.requestReferenceSpace('local');
-        hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+        hitTestSource = await Promise.race([
+          session.requestHitTestSource({ space: viewerSpace }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Hit-test initialization timed out after 8 seconds')), 8000)),
+        ]);
         setMessage('Floor scanning is on. Move your phone slowly until the circle appears.');
       } catch (error) {
         hitTestStarted = false;
         console.error('Continuous floor scanning could not start', error);
-        setMessage(`AR camera opened, but floor scanning failed (${error?.name || 'unknown error'}). Check AR services and camera permission.`);
+        setMessage(`Camera is open, but floor scanning failed (${error?.message || error?.name || 'unknown error'}). The camera should remain visible; check ARCore / Google Play Services for AR.`);
       }
     };
     renderer.xr.addEventListener('sessionstart', startHitTesting);
@@ -337,7 +340,13 @@ export default function App() {
     // Attach the session only after all lifecycle listeners are registered.
     try {
       await renderer.xr.setSession(session);
-      await startHitTesting();
+      // Do not block the render loop on Android hit-test initialization.
+      // Some WebXR implementations leave requestHitTestSource pending while
+      // the immersive camera is already active; the scene must keep rendering.
+      startHitTesting().catch(error => {
+        console.error('Hello AR hit-test startup failed', error);
+        setMessage(`Camera is open, but floor scanning did not start: ${error?.name || 'unknown error'}.`);
+      });
     } catch (error) {
       console.error('Hello AR could not attach the AR session', error);
       await session.end().catch(() => {});
