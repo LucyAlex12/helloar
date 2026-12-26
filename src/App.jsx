@@ -58,7 +58,15 @@ export default function App() {
     const onARStatus = event => {
       const next = event.detail?.status;
       if (next === 'session-started') setStatus('AR is open. Move your phone slowly and tap the floor to place your character.');
-      else if (next === 'object-placed') setStatus('Your character is in the room!');
+      else if (next === 'object-placed') {
+        setStatus('Your character is in the room! Playing the greeting…');
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.play().catch(() => setStatus('Your character is placed. Tap “Say hello” to hear the greeting.'));
+        }
+      }
       else if (next === 'failed') setStatus('AR could not start on this device. Check camera permission and AR support; the 3D preview remains available.');
       else if (next === 'not-presenting') setStatus('3D preview ready. You can enter AR again whenever you like.');
     };
