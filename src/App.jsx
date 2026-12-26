@@ -450,7 +450,7 @@ export default function App() {
         </section>
       ) : !cameraOpen && !started ? (
         <section className="welcome mobile-welcome">
-          <header><span className="brandmark">h.</span><span>HELLO AR</span><span className="live">YOUR SPACE, REIMAGINED</span></header>
+          <header><span className="brandmark">h.</span><span>HELLO AR</span></header>
           <div className="hero compact">
             <h1>Make room<br />for <em>hello.</em></h1>
             <button className="start" onClick={openCamera}>Hello AR <span>↗</span></button>
