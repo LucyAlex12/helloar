@@ -302,13 +302,14 @@ export default function App() {
     scene.add(reticle);
     let mixer, viewerSpace, ref, hitTestSource = null, loadToken = 0, pose = null;
     let placeRequested = false;
+    let hasPlacement = false;
     const up = new THREE.Vector3(0, 1, 0);
 
     const loadCharacter = index => {
       const token = ++loadToken;
       pose = null;
       model.clear();
-      model.visible = false;
+      model.visible = hasPlacement && index >= 0;
       mixer = null;
       if (index < 0) return;
       const arLoader = new GLTFLoader();
@@ -454,7 +455,8 @@ export default function App() {
                 model.quaternion.setFromAxisAngle(up, yaw);
               } else model.quaternion.identity();
             } else model.quaternion.identity();
-            model.visible = selected >= 0;
+            hasPlacement = selected >= 0;
+            model.visible = hasPlacement;
             setPlaced(true);
             setMessage(selected >= 0 ? 'Placed on the detected floor. Move the phone to scan and aim again.' : 'Choose a character to say hello.');
             if (selected >= 0) playGreeting();
@@ -571,8 +573,8 @@ export default function App() {
           <div className="tip">{placed ? message : 'Tap a spot on the floor to place your character'}</div>
           <div className="controls">
             <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
-            <button onClick={() => setPlaced(false)}>Reposition</button>
-            <button onClick={() => { setPlaced(false); api.current.model?.clear(); audio.current?.pause(); }}>Remove</button>
+            <button onClick={() => { setPlaced(false); if (api.current.model) api.current.model.visible = false; }}>Reposition</button>
+            <button onClick={() => { setPlaced(false); if (api.current.model) { api.current.model.visible = false; api.current.model.clear(); } audio.current?.pause(); }}>Remove</button>
             <button onClick={playGreeting}>Say hello</button>
           </div>
         </>
