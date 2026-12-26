@@ -259,7 +259,8 @@ export default function App() {
     // Do not keep two WebGL contexts alive on mobile. Release the picker preview
     // renderer before creating the immersive renderer.
     setStarted(true);
-    setMessage('Move your phone slowly to find the floor.');
+    setCameraOpen(false);
+    setMessage('Tap the floor in the camera view to place your character.');
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -274,15 +275,12 @@ export default function App() {
     light.position.set(1, 4, 2);
     scene.add(light);
 
-    const ring = new THREE.Mesh(new THREE.RingGeometry(.12, .16, 32), new THREE.MeshBasicMaterial({ color: 0xb7f36b, side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.matrixAutoUpdate = false;
-    ring.visible = false;
-    scene.add(ring);
+    // Placement uses the exact screen coordinate the user taps; no centre reticle.
 
     const model = new THREE.Group();
     scene.add(model);
-    let mixer, hit, ref, loadToken = 0, pose = null;
+    let mixer, viewerSpace, ref, loadToken = 0, pose = null;
+    const pendingPlacements = [];
 
     const loadCharacter = index => {
       const token = ++loadToken;
@@ -334,11 +332,12 @@ export default function App() {
     renderer.xr.addEventListener('sessionstart', async () => {
       const session = renderer.xr.getSession();
       const viewer = await session.requestReferenceSpace('viewer');
-      hit = await session.requestHitTestSource({ space: viewer });
+      viewerSpace = viewer;
       ref = await session.requestReferenceSpace('local');
     });
     renderer.xr.addEventListener('sessionend', () => {
-      hit = null;
+      viewerSpace = null;
+      pendingPlacements.splice(0).forEach(item => item.source?.cancel?.());
       renderer.setAnimationLoop(null);
       renderer.domElement.removeEventListener('pointerdown', tap);
       renderer.dispose();
@@ -379,24 +378,55 @@ export default function App() {
       return;
     }
 
-    const tap = () => {
-      if (!renderer.xr.isPresenting || !ring.visible) return;
-      model.position.setFromMatrixPosition(ring.matrix);
-      model.quaternion.setFromRotationMatrix(ring.matrix);
-      setPlaced(true);
-      if (selected >= 0) {
-        setMessage('Hi! Just testing this by Chioma.');
-        playGreeting();
-      } else {
-        setMessage('Choose a character to say hello.');
+    const tap = async event => {
+      if (!renderer.xr.isPresenting || !viewerSpace || !ref) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const y = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
+      const frame = renderer.xr.getFrame?.();
+      const view = frame?.getViewerPose(viewerSpace)?.views?.[0];
+      if (!view) {
+        setMessage('AR is still preparing. Tap the floor again in a moment.');
+        return;
+      }
+      const inverseProjection = new THREE.Matrix4().fromArray(view.projectionMatrix).invert();
+      const direction = new THREE.Vector3(x, y, 0.5).applyMatrix4(inverseProjection).normalize();
+      try {
+        const source = await renderer.xr.getSession().requestHitTestSource({
+          space: viewerSpace,
+          offsetRay: new XRRay(
+            { x: 0, y: 0, z: 0, w: 1 },
+            { x: direction.x, y: direction.y, z: direction.z, w: 0 }
+          ),
+        });
+        pendingPlacements.push({ source });
+        setMessage('Finding the spot you tapped…');
+      } catch (error) {
+        console.error('Tapped-point hit test failed', error);
+        setMessage('Could not locate that spot. Try tapping a clear area of the floor.');
       }
     };
     renderer.domElement.addEventListener('pointerdown', tap);
     renderer.setAnimationLoop((_, frame) => {
-      if (frame && hit && ref) {
-        const results = frame.getHitTestResults(hit);
-        if (results.length) { ring.visible = true; ring.matrix.fromArray(results[0].getPose(ref).transform.matrix); }
-        else ring.visible = false;
+      if (frame && pendingPlacements.length && ref) {
+        for (let i = pendingPlacements.length - 1; i >= 0; i--) {
+          const item = pendingPlacements[i];
+          const results = frame.getHitTestResults(item.source);
+          if (!results.length) continue;
+          const poseAtTap = results[0].getPose(ref);
+          if (!poseAtTap) continue;
+          const hitMatrix = new THREE.Matrix4().fromArray(poseAtTap.transform.matrix);
+          const normal = new THREE.Vector3(0, 1, 0).applyMatrix4(hitMatrix).sub(new THREE.Vector3().setFromMatrixPosition(hitMatrix)).normalize();
+          if (normal.y < 0.72) continue;
+          model.position.setFromMatrixPosition(hitMatrix);
+          model.quaternion.setFromRotationMatrix(hitMatrix);
+          item.source.cancel?.();
+          pendingPlacements.splice(i, 1);
+          setPlaced(true);
+          setMessage('Placed! Your character is here.');
+          if (selected >= 0) playGreeting();
+          else setMessage('Choose a character to say hello.');
+        }
       }
       mixer?.update(.016);
       if (pose) {
@@ -436,7 +466,7 @@ export default function App() {
 
   return (
     <main className="app">
-      <div className="scene" ref={host} />
+      <div className={started ? "scene ar-scene" : "scene"} ref={host} />
       {!phone ? (
         <section className="welcome">
           <header><span className="brandmark">h.</span><span>HELLO AR</span><span className="live">MADE FOR MOBILE</span></header>
@@ -499,7 +529,7 @@ export default function App() {
       ) : (
         <>
           <div className="ar-top"><span>HELLO AR</span><button onClick={() => api.current.renderer?.xr.getSession()?.end()}>Exit</button></div>
-          <div className="tip">{placed ? message : 'Move slowly to find a surface, then tap to place'}</div>
+          <div className="tip">{placed ? message : 'Tap a spot on the floor to place your character'}</div>
           <div className="controls">
             <button onClick={() => chooseCharacter(selected < 0 ? 0 : (selected + 1) % cast.length)}>Next</button>
             <button onClick={() => setPlaced(false)}>Reposition</button>
