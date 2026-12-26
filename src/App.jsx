@@ -39,13 +39,17 @@ export default function App() {
         viewer.scale = '1 1 1';
         await viewer.updateComplete;
         const sourceDimensions = viewer.getDimensions?.();
+        viewer.dataset.sourceDimensions = JSON.stringify(sourceDimensions);
         // These character exports are Z-up rather than glTF's usual Y-up.
         // Rotate Z into the vertical axis before calculating their life size.
         if (sourceDimensions?.z > sourceDimensions.y * 1.25 &&
             sourceDimensions.z > sourceDimensions.x) {
+          viewer.dataset.orientationCorrected = 'true';
           setOrientation('0deg -90deg 0deg');
           viewer.setAttribute('orientation', '0deg -90deg 0deg');
           await viewer.updateComplete;
+        } else {
+          viewer.dataset.orientationCorrected = 'false';
         }
         const dimensions = viewer.getDimensions?.();
         const longestAxis = dimensions
