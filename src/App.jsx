@@ -524,7 +524,7 @@ export default function App() {
           <header><span className="brandmark">h.</span><span>HELLO AR</span></header>
           <div className="hero compact">
             <h1>Make room<br />for <em>hello.</em></h1>
-            <button className="start" onClick={openCamera}>Hello AR <span>↗</span></button>
+            <button className="start" onClick={enterAR}>Hello AR <span>↗</span></button>
             {message && <small className="notice">{message}</small>}
           </div>
           <footer>POINT · PLACE · SAY HELLO <span>01 / 03</span></footer>
