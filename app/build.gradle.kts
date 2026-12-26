@@ -1,11 +1,12 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.omalucy.helloar"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.omalucy.helloar"
@@ -32,5 +33,5 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("io.github.sceneview:arsceneview:4.83.1")
+    implementation("io.github.sceneview:arsceneview:4.34.0")
 }
