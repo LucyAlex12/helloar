@@ -1,0 +1,61 @@
+name: Deploy Hello AR to Cloudflare Worker
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: helloar-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build production website
+        run: npm run build
+      - name: Publish built files to the Cloudflare origin branch
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/helloar-site
+          cp -R dist/. /tmp/helloar-site/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan cloudflare-deploy
+          git rm -rf . || true
+          git clean -fdx
+          cp -R /tmp/helloar-site/. .
+          touch .nojekyll
+          git add -A
+          git commit -m "Publish Hello AR website"
+          git push --force origin HEAD:refs/heads/cloudflare-deploy
+      - name: Verify Cloudflare Worker serves the new build and every asset
+        run: |
+          set -euo pipefail
+          BASE="https://helloar.helloar.workers.dev"
+          curl --fail --silent --show-error --location --retry 8 --retry-delay 5 "$BASE/" -o /tmp/helloar-index.html
+          grep -q 'model-viewer' /tmp/helloar-index.html
+          JS_PATH=$(grep -oE 'src="/assets/[^"]+\.js"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
+          CSS_PATH=$(grep -oE 'href="/assets/[^"]+\.css"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
+          test -n "$JS_PATH"
+          test -n "$CSS_PATH"
+          curl --fail --silent --show-error --location "$BASE$JS_PATH" -o /dev/null
+          curl --fail --silent --show-error --location "$BASE$CSS_PATH" -o /dev/null
+          curl --fail --silent --show-error --location "$BASE/models/characters/Business_Female_02.glb" -o /dev/null
+          curl --fail --silent --show-error --location "$BASE/models/characters/Business_Male_01.glb" -o /dev/null
+          curl --fail --silent --show-error --location "$BASE/models/characters/omalucy.glb" -o /dev/null
+          curl --fail --silent --show-error --location "$BASE/audio/greeting.mp3" -o /dev/null
+          echo "Cloudflare Worker serves the Model Viewer site, JS, CSS, all character models and greeting audio."
