@@ -23,25 +23,19 @@
       </div>
     </div>
     <script>
-      (function () {
+      window.addEventListener('error', function (event) {
         var box = document.getElementById('startup-error');
-        function report(message) {
-          if (!box) return;
-          box.style.display = 'block';
-          box.textContent = 'Startup diagnostic: ' + String(message).slice(0, 500);
-        }
-        window.addEventListener('error', function (event) {
-          report(event.message || (event.target && (event.target.src || event.target.href)) || 'A script or asset failed to load');
-        }, true);
-        window.addEventListener('unhandledrejection', function (event) {
-          report(event.reason && (event.reason.stack || event.reason.message) || event.reason || 'An asynchronous startup task failed');
-        });
-        var appScript = document.createElement('script');
-        appScript.type = 'module';
-        appScript.src = '/assets/index-g-qTq-Kb.js?diagnostic=1';
-        appScript.onerror = function () { report('The Hello AR application JavaScript could not be downloaded or executed.'); };
-        document.body.appendChild(appScript);
-      })();
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Startup diagnostic: ' + String(event.message || (event.target && (event.target.src || event.target.href)) || 'A script failed to load').slice(0, 500);
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) {
+        var box = document.getElementById('startup-error');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Startup diagnostic: ' + String(event.reason && (event.reason.stack || event.reason.message) || event.reason || 'Startup task failed').slice(0, 500);
+      });
     </script>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
