@@ -281,7 +281,7 @@ export default function App() {
 
     const model = new THREE.Group();
     scene.add(model);
-    let mixer, viewerSpace, ref, loadToken = 0, pose = null;
+    let mixer, viewerSpace, ref, latestProjection = null, loadToken = 0, pose = null;
     const pendingPlacements = [];
 
     const loadCharacter = index => {
@@ -385,13 +385,11 @@ export default function App() {
       const rect = renderer.domElement.getBoundingClientRect();
       const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       const y = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
-      const frame = renderer.xr.getFrame?.();
-      const view = frame?.getViewerPose(viewerSpace)?.views?.[0];
-      if (!view) {
+      if (!latestProjection) {
         setMessage('AR is still preparing. Tap the floor again in a moment.');
         return;
       }
-      const inverseProjection = new THREE.Matrix4().fromArray(view.projectionMatrix).invert();
+      const inverseProjection = new THREE.Matrix4().fromArray(latestProjection).invert();
       const direction = new THREE.Vector3(x, y, 0.5).applyMatrix4(inverseProjection).normalize();
       try {
         const source = await renderer.xr.getSession().requestHitTestSource({
@@ -410,6 +408,10 @@ export default function App() {
     };
     renderer.domElement.addEventListener('pointerdown', tap);
     renderer.setAnimationLoop((_, frame) => {
+      if (frame && viewerSpace) {
+        const currentView = frame.getViewerPose(viewerSpace)?.views?.[0];
+        if (currentView) latestProjection = currentView.projectionMatrix;
+      }
       if (frame && pendingPlacements.length && ref) {
         for (let i = pendingPlacements.length - 1; i >= 0; i--) {
           const item = pendingPlacements[i];
