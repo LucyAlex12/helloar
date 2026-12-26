@@ -31,24 +31,11 @@ export default function App() {
     viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
 
-    const onLoad = async () => {
-      try {
-        // Normalize each GLB to a 1.68 m standing height, matching the original AR scene.
-        viewer.scale = '1 1 1';
-        await viewer.updateComplete;
-        const dimensions = viewer.getDimensions?.();
-        const height = dimensions?.y || 0;
-        if (height > 0) {
-          const uniformScale = (1.68 / height).toFixed(5);
-          viewer.dataset.sourceHeight = String(height);
-          viewer.dataset.appliedScale = uniformScale;
-          viewer.scale = `${uniformScale} ${uniformScale} ${uniformScale}`;
-          await viewer.updateComplete;
-          viewer.updateFraming?.();
-        }
-      } catch (error) {
-        console.warn('Could not normalize character scale; using the GLB source scale.', error);
-      }
+    const onLoad = () => {
+      // The source characters are already authored at approximately human height.
+      // Read dimensions for diagnostics only; avoid mutating the loaded scene graph.
+      const dimensions = viewer.getDimensions?.();
+      viewer.dataset.sourceHeight = String(dimensions?.y || 0);
       const supportsAR = Boolean(viewer.canActivateAR);
       setArAvailable(supportsAR);
       setReady(true);
@@ -91,7 +78,6 @@ export default function App() {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
     setArAvailable(false);
-    if (viewerRef.current) viewerRef.current.scale = '1 1 1';
     setStatus('Loading character…');
   };
 
