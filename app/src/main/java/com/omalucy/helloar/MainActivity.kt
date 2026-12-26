@@ -40,12 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.ar.core.Anchor
 import com.google.ar.core.Frame
+import com.google.ar.core.Plane
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.arcore.createAnchorOrNull
 import io.github.sceneview.ar.placementHit
@@ -83,6 +85,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HelloArApp(hasCameraPermission: Boolean) {
     val context = LocalContext.current
+    val screenView = LocalView.current
     var permissionGranted by remember { mutableStateOf(hasCameraPermission) }
     var permissionDenied by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -131,6 +134,7 @@ private fun HelloArApp(hasCameraPermission: Boolean) {
     Box(modifier = Modifier.fillMaxSize()) {
         ARSceneView(
             modifier = Modifier.fillMaxSize(),
+            planeRenderer = true,
             onSessionUpdated = { _, updatedFrame -> frame = updatedFrame },
             onSessionPaused = { frame = null },
             onSessionFailure = { exception ->
@@ -162,6 +166,16 @@ private fun HelloArApp(hasCameraPermission: Boolean) {
                 }
             )
         ) {
+            // Real 3D cursor: it appears only when ARCore finds a horizontal floor.
+            HitResultNode(
+                xPx = screenView.width / 2f,
+                yPx = screenView.height / 2f,
+                planeTypes = setOf(Plane.Type.HORIZONTAL_UPWARD_FACING),
+                point = false,
+                depthPoint = false
+            ) {
+                SphereNode(radius = 0.025f)
+            }
             anchors.forEach { anchor ->
                 key(anchor) {
                     AnchorNode(anchor = anchor) {
