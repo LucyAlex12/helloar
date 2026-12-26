@@ -20,7 +20,6 @@ export default function App() {
   const [arAvailable, setArAvailable] = useState(false);
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
-  const arLaunchTimer = useRef(null);
 
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
@@ -52,7 +51,6 @@ export default function App() {
     };
     const onARStatus = event => {
       const next = event.detail?.status;
-      if (next === 'session-started' || next === 'failed') clearTimeout(arLaunchTimer.current);
       if (next === 'session-started') setStatus('AR camera opened. Move your phone slowly, wait for the floor to be detected, then tap the floor once.');
       else if (next === 'object-placed') {
         setStatus('Your character is in the room! Playing the greeting…');
@@ -78,7 +76,6 @@ export default function App() {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
       viewer.removeEventListener('ar-status', onARStatus);
-      clearTimeout(arLaunchTimer.current);
     };
   }, [selected]);
 
@@ -89,18 +86,10 @@ export default function App() {
     setStatus('Loading character…');
   };
 
-  const startAR = () => {
-    if (!ready) return;
-    // This is the model-viewer's native slotted AR button. Do not call
-    // activateAR() again here: the component handles this exact click itself.
-    setStatus('Sending the character to Google Scene Viewer…');
-    clearTimeout(arLaunchTimer.current);
-    arLaunchTimer.current = setTimeout(() => {
-      if (document.visibilityState === 'visible') {
-        setStatus('Google Scene Viewer did not open. Update or enable the Google app and Google Play Services for AR, then try again.');
-      }
-    }, 9000);
-  };
+  // The slotted button is handled directly by model-viewer. Do not attach a
+  // React click handler or call activateAR(): either can interfere with the
+  // browser's transient user activation required by Android Scene Viewer.
+
 
   const character = characters[selected];
 
@@ -138,7 +127,7 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           >
-            <button slot="ar-button" type="button" onClick={startAR} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+            <button slot="ar-button" type="button" style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
               Place in my room ↗
             </button>
           </model-viewer>
