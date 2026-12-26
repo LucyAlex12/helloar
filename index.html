@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2efe9" />
+    <meta name="description" content="Bring a friendly 3D character into your room with Hello AR." />
+    <title>Hello AR — Make room for hello</title>
+    <style>html,body{background:#f2efe9;min-height:100%;margin:0}#startup-fallback{color:#20231f;max-width:560px;margin:8vh auto;padding:28px;font:16px system-ui,sans-serif}#startup-fallback h1{margin:0 0 12px;font:42px Georgia,serif}#startup-error{color:#7a281c;overflow-wrap:anywhere;background:#f8dfd8;border-radius:12px;margin-top:18px;padding:14px;font:12px/1.5 ui-monospace,monospace;display:none}</style>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer.min.js"></script>
+    <script type="module" crossorigin src="/assets/index-31P0F-96.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CsqBB7R8.css">
+  </head>
+  <body>
+    <div id="root">
+      <div id="startup-fallback">
+        <h1>Make room for hello.</h1>
+        <p>Starting Hello AR…</p>
+        <p id="startup-error"></p>
+      </div>
+    </div>
+    <script>
+      window.addEventListener('error', function (event) {
+        var box = document.getElementById('startup-error');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Startup diagnostic: ' + String(event.message || (event.target && (event.target.src || event.target.href)) || 'A script failed to load').slice(0, 500);
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) {
+        var box = document.getElementById('startup-error');
+        if (!box) return;
+        box.style.display = 'block';
+        box.textContent = 'Startup diagnostic: ' + String(event.reason && (event.reason.stack || event.reason.message) || event.reason || 'Startup task failed').slice(0, 500);
+      });
+    </script>
+  </body>
+</html>
