@@ -188,17 +188,13 @@ export default function App() {
     } catch (error) {
       console.error('Hello AR could not prepare its AR session', error);
       setMessage(error?.name === 'NotSupportedError'
-        ? 'This phone/browser does not support AR hit-testing (ARCore). Camera permission alone is not enough.'
+        ? 'This phone/browser does not support AR hit-testing (ARCore).'
         : `AR could not start: ${error?.name || 'Unknown error'}. Check ARCore support and camera permission, then try again.`);
       return;
     }
 
-    // Do not keep two WebGL contexts alive on mobile. Release the picker preview
-    // renderer before creating the immersive renderer.
     setStarted(true);
-    setCameraOpen(false);
     setMessage('Tap the floor in the camera view to place your character.');
-    // Let React unmount the camera preview renderer before creating the AR WebGL context.
     await new Promise(resolve => requestAnimationFrame(resolve));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
@@ -438,7 +434,7 @@ export default function App() {
             <img className="qr" alt="QR code to open Hello AR on your phone" src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.href)}`} />
             <small className="hint">Scan to open on your phone</small>
           </div>
-          <footer>HELLO AR <span>01 / 03</span></footer>
+          <footer>HELLO AR <span>01 / 02</span></footer>
         </section>
       ) : !started ? (
         <section className="welcome mobile-welcome">
