@@ -95,7 +95,10 @@ export default function App() {
   const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
   const modelUrl = 'https://helloar.helloar.workers.dev' + character.file;
   const fallbackUrl = 'https://helloar.helloar.workers.dev/?ar-fallback=1';
-  const sceneViewerIntent = 'intent://arvr.google.com/scene-viewer/1.0?file=' + encodeURIComponent(modelUrl) + '&mode=ar_preferred&title=' + encodeURIComponent(character.name) + '#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';end;';
+  // Scene Viewer expects the public HTTPS model URL directly in the file=
+  // parameter. Encoding the entire URL turns its scheme/host separators into
+  // data and can make Google app reject the model and follow the fallback URL.
+  const sceneViewerIntent = 'intent://arvr.google.com/scene-viewer/1.0?file=' + modelUrl + '&mode=ar_preferred&title=' + encodeURIComponent(character.name) + '#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';end;';
 
   return (
     <main className="app" style={{ minHeight: '100svh', height: 'auto', overflow: 'auto', background: '#f2efe9', color: '#20231f' }}>
