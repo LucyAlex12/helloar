@@ -20,6 +20,7 @@ export default function App() {
   const [arAvailable, setArAvailable] = useState(false);
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
+  const arLaunchTimer = useRef(null);
 
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
@@ -51,6 +52,7 @@ export default function App() {
     };
     const onARStatus = event => {
       const next = event.detail?.status;
+      if (next === 'session-started' || next === 'failed') clearTimeout(arLaunchTimer.current);
       if (next === 'session-started') setStatus('AR camera opened. Move your phone slowly, wait for the floor to be detected, then tap the floor once.');
       else if (next === 'object-placed') {
         setStatus('Your character is in the room! Playing the greeting…');
@@ -61,7 +63,7 @@ export default function App() {
           audio.play().catch(() => setStatus('Your character is placed. Your phone blocked automatic audio playback.'));
         }
       } else if (next === 'failed') {
-        setStatus('AR did not open. Check camera permission, close any other app using the camera, then try once more.');
+        setStatus('Android could not start AR. Check that the Google app and Google Play Services for AR are enabled and updated, then try again.');
       } else if (next === 'not-presenting') {
         setStatus('AR closed. Your character is ready to place again.');
       }
@@ -76,6 +78,7 @@ export default function App() {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
       viewer.removeEventListener('ar-status', onARStatus);
+      clearTimeout(arLaunchTimer.current);
     };
   }, [selected]);
 
@@ -89,28 +92,29 @@ export default function App() {
   const startAR = () => {
     const viewer = viewerRef.current;
     if (!viewer || !ready) return;
-
-    // Model Viewer selects an AR mode asynchronously after the model loads.
-    // Do not silently swallow taps when the selected browser/device has no mode.
     if (!viewer.canActivateAR) {
-      setStatus('AR is not available in this browser right now. Open this page in Chrome on an ARCore-supported Android phone and try again.');
+      setStatus('AR is not available in this browser. Open this page in Chrome and check Google Play Services for AR.');
       return;
     }
-
-    setStatus('Opening AR…');
+    setStatus('Sending the character to Google Scene Viewer…');
+    clearTimeout(arLaunchTimer.current);
+    arLaunchTimer.current = setTimeout(() => {
+      setStatus('Google Scene Viewer did not open. Update or enable the Google app and Google Play Services for AR, then tap the AR cube icon in the model preview.');
+    }, 9000);
     try {
-      // Must be called synchronously inside this real tap so Android preserves
-      // the user-activation required to launch Scene Viewer or WebXR.
-      const activation = viewer.activateAR();
-      if (activation && typeof activation.catch === 'function') {
-        activation.catch(error => {
+      // Keep activation synchronous with the user's tap for Android user-activation rules.
+      const result = viewer.activateAR();
+      if (result && typeof result.catch === 'function') {
+        result.catch(error => {
+          clearTimeout(arLaunchTimer.current);
           console.error('Hello AR activation failed:', error);
-          setStatus('AR could not open. Check camera permission and make sure Google Play Services for AR is installed and updated.');
+          setStatus('AR launch failed: ' + (error?.message || 'Android could not open Scene Viewer.'));
         });
       }
     } catch (error) {
+      clearTimeout(arLaunchTimer.current);
       console.error('Hello AR activation failed:', error);
-      setStatus('AR could not open. Check camera permission and make sure Google Play Services for AR is installed and updated.');
+      setStatus('AR launch failed: ' + (error?.message || 'Android could not open Scene Viewer.'));
     }
   };
 
@@ -149,10 +153,11 @@ export default function App() {
             loading="eager"
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
-          />
-          <button type="button" onClick={startAR} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
-            {status === 'Opening AR…' ? 'Opening AR…' : 'Place in my room ↗'}
-          </button>
+          >
+            <button slot="ar-button" type="button" onClick={startAR} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+              Place in my room ↗
+            </button>
+          </model-viewer>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
 
