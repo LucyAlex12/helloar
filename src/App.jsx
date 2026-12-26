@@ -235,6 +235,9 @@ export default function App() {
     reticle.visible = false;
     scene.add(reticle);
     let mixer, viewerSpace, ref, hitTestSource = null, loadToken = 0, pose = null;
+    // Keep the most recent valid floor hit briefly so a dropped tracking frame
+    // cannot turn a valid tap into a no-op.
+    let lastFloorMatrix = null, lastFloorAt = 0;
     let placeRequested = false;
     let placeRequestedAt = 0;
     let hasPlacement = false;
@@ -321,6 +324,7 @@ export default function App() {
       reticle.visible = false;
       renderer.setAnimationLoop(null);
       overlayRoot?.removeEventListener('pointerup', tap);
+      renderer.domElement.removeEventListener('pointerup', tap);
       session.removeEventListener('select', requestPlacement);
       renderer.dispose();
       renderer.domElement.remove();
@@ -346,12 +350,15 @@ export default function App() {
 
     const overlayRoot = document.querySelector('.app');
     const requestPlacement = () => {
-      if (!renderer.xr.isPresenting) return;
+      if (!renderer.xr.isPresenting) {
+        setMessage('AR is not active yet. Wait for the camera and floor circle, then tap Place.');
+        return;
+      }
       placeRequested = true;
       placeRequestedAt = performance.now();
-      setMessage(hitTestSource
-        ? 'Locking the character onto the floor point…'
-        : 'Starting floor detection… keep moving your phone slowly.');
+      setMessage(reticle.visible
+        ? 'Tap received. Placing your character…'
+        : 'Tap received. I am still looking for a floor surface — move the phone slowly.');
     };
     const tap = event => {
       if (event.target?.closest?.('button, a, input, select, textarea')) return;
@@ -360,6 +367,10 @@ export default function App() {
     // WebXR select is the reliable input event for a screen tap in immersive AR.
     // Keep the DOM overlay pointer handler as a fallback for browsers that expose it.
     session.addEventListener('select', requestPlacement);
+    // Some Android WebXR browsers deliver screen touches to the XR canvas
+    // rather than the DOM overlay. Listen on both paths; duplicate events are
+    // harmless because placement is a single queued request.
+    renderer.domElement.addEventListener('pointerup', tap);
     overlayRoot?.addEventListener('pointerup', tap);
     renderer.setAnimationLoop((_, frame) => {
       if (frame && hitTestSource && ref) {
@@ -374,6 +385,8 @@ export default function App() {
           if (normal.y >= 0.72) { floorPose = { candidate, hitMatrix, normal }; break; }
         }
         if (floorPose) {
+          lastFloorMatrix = floorPose.hitMatrix.clone();
+          lastFloorAt = performance.now();
           reticle.visible = true;
           reticle.position.setFromMatrixPosition(floorPose.hitMatrix);
           reticle.quaternion.setFromRotationMatrix(floorPose.hitMatrix);
@@ -400,7 +413,35 @@ export default function App() {
             if (selected >= 0) playGreeting();
           }
         } else {
-          reticle.visible = false;
+          // Reuse the last confirmed floor pose for a short tracking hiccup.
+          // Never invent a floor point: this matrix only comes from a real hit-test.
+          const recentFloor = lastFloorMatrix && performance.now() - lastFloorAt < 1500;
+          if (recentFloor) {
+            reticle.visible = true;
+            reticle.position.setFromMatrixPosition(lastFloorMatrix);
+            reticle.quaternion.setFromRotationMatrix(lastFloorMatrix);
+            if (placeRequested) {
+              placeRequested = false;
+              model.position.copy(reticle.position);
+              const viewerPose = frame.getViewerPose(viewerSpace);
+              const viewMatrix = viewerPose?.transform?.matrix;
+              if (viewMatrix) {
+                const viewerForward = new THREE.Vector3(0, 0, -1).transformDirection(new THREE.Matrix4().fromArray(viewMatrix));
+                viewerForward.y = 0;
+                if (viewerForward.lengthSq() > 0.0001) {
+                  viewerForward.normalize();
+                  model.quaternion.setFromAxisAngle(up, Math.atan2(-viewerForward.x, -viewerForward.z));
+                } else model.quaternion.identity();
+              } else model.quaternion.identity();
+              hasPlacement = selected >= 0;
+              model.visible = hasPlacement;
+              setPlaced(true);
+              setMessage(selected >= 0 ? 'Character placed. Tap Reposition to move it.' : 'Choose a character to say hello.');
+              if (selected >= 0) playGreeting();
+            }
+          } else {
+            reticle.visible = false;
+          }
           // Keep a tap queued while hit-test results briefly disappear. ARCore
           // can drop a frame while tracking adjusts; clearing the request on
           // the very next empty frame made taps appear to do nothing.
