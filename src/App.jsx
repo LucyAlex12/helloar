@@ -238,7 +238,7 @@ export default function App() {
       return;
     }
 
-    let THREE, GLTFLoader, session;
+    let THREE, GLTFLoader, MeshoptDecoder, session;
     try {
       [THREE, { GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
         import('three'),
@@ -306,7 +306,7 @@ export default function App() {
         const size = box.getSize(new THREE.Vector3());
         const height = size.y || Math.max(size.x, size.z);
         root.scale.setScalar(1.68 / height);
-        root.position.set(-((box.min.x + box.max.x) / 2), -box.min.y * 1.68 / height, -((box.min.z + box.max.z) / 2));
+        root.position.set(-((box.min.x + box.max.x) / 2) * 1.68 / height, -box.min.y * 1.68 / height, -((box.min.z + box.max.z) / 2) * 1.68 / height);
         model.add(root);
         mixer = new THREE.AnimationMixer(root);
         const find = (...names) => names.map(n => root.getObjectByName(n)).find(Boolean);
@@ -421,7 +421,7 @@ export default function App() {
           const poseAtTap = results[0].getPose(ref);
           if (!poseAtTap) continue;
           const hitMatrix = new THREE.Matrix4().fromArray(poseAtTap.transform.matrix);
-          const normal = new THREE.Vector3(0, 1, 0).applyMatrix4(hitMatrix).sub(new THREE.Vector3().setFromMatrixPosition(hitMatrix)).normalize();
+          const normal = new THREE.Vector3(0, 1, 0).transformDirection(hitMatrix);
           if (normal.y < 0.72) continue;
           model.position.setFromMatrixPosition(hitMatrix);
           model.quaternion.setFromRotationMatrix(hitMatrix);
