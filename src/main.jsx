@@ -7,7 +7,7 @@ import App from './App.jsx'
 // The dynamic import is intentionally left external so Vite does not try to bundle the CDN module.
 await import(/* @vite-ignore */ 'https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js')
 customElements.get('model-viewer').meshoptDecoderLocation =
-  'https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.module.js'
+  'https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.js'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
