@@ -18,6 +18,7 @@ export default function App() {
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
   const [arAvailable, setArAvailable] = useState(false);
+  const [orientation, setOrientation] = useState('0deg 0deg 0deg');
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
 
@@ -42,6 +43,7 @@ export default function App() {
         // Rotate Z into the vertical axis before calculating their life size.
         if (sourceDimensions?.z > sourceDimensions.y * 1.25 &&
             sourceDimensions.z > sourceDimensions.x) {
+          setOrientation('0deg -90deg 0deg');
           viewer.setAttribute('orientation', '0deg -90deg 0deg');
           await viewer.updateComplete;
         }
@@ -100,7 +102,11 @@ export default function App() {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
     setArAvailable(false);
-    if (viewerRef.current) viewerRef.current.scale = '1 1 1';
+    setOrientation('0deg 0deg 0deg');
+    if (viewerRef.current) {
+      viewerRef.current.scale = '1 1 1';
+      viewerRef.current.setAttribute('orientation', '0deg 0deg 0deg');
+    }
     setStatus('Loading character…');
   };
 
@@ -160,6 +166,7 @@ export default function App() {
             ref={viewerRef}
             src={character.file}
             alt={character.detail + ' 3D character'}
+            orientation={orientation}
             ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
