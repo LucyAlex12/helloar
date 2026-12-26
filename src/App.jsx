@@ -194,7 +194,7 @@ export default function App() {
     }
 
     setStarted(true);
-    setMessage('Tap the floor in the camera view to place your character.');
+    setMessage('Starting the AR camera and floor scanning…');
     await new Promise(resolve => requestAnimationFrame(resolve));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .01, 30);
@@ -295,17 +295,25 @@ export default function App() {
     loadCharacter(selected);
     renderer.domElement.style.pointerEvents = 'auto';
 
-    renderer.xr.addEventListener('sessionstart', async () => {
+    let hitTestStarted = false;
+    const startHitTesting = async () => {
+      if (hitTestStarted || !session) return;
+      hitTestStarted = true;
       try {
-        const activeSession = renderer.xr.getSession();
-        viewerSpace = await activeSession.requestReferenceSpace('viewer');
-        ref = await activeSession.requestReferenceSpace('local');
-        hitTestSource = await activeSession.requestHitTestSource({ space: viewerSpace });
+        // Use the exact session granted by the browser. Starting this after
+        // setSession avoids relying on a renderer lifecycle event that some
+        // mobile WebXR implementations dispatch before listeners are ready.
+        viewerSpace = await session.requestReferenceSpace('viewer');
+        ref = await session.requestReferenceSpace('local');
+        hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+        setMessage('Floor scanning is on. Move your phone slowly until the circle appears.');
       } catch (error) {
+        hitTestStarted = false;
         console.error('Continuous floor scanning could not start', error);
-        setMessage('Surface scanning is unavailable in this browser. Try a supported Android phone with ARCore.');
+        setMessage(`AR camera opened, but floor scanning failed (${error?.name || 'unknown error'}). Check AR services and camera permission.`);
       }
-    });
+    };
+    renderer.xr.addEventListener('sessionstart', startHitTesting);
     renderer.xr.addEventListener('sessionend', () => {
       viewerSpace = null;
       hitTestSource?.cancel?.();
@@ -325,6 +333,7 @@ export default function App() {
     // Attach the session only after all lifecycle listeners are registered.
     try {
       await renderer.xr.setSession(session);
+      await startHitTesting();
     } catch (error) {
       console.error('Hello AR could not attach the AR session', error);
       await session.end().catch(() => {});
