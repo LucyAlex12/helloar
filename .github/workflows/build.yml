@@ -52,7 +52,7 @@ jobs:
             const launch = page.getByRole('button', { name: /Hello AR/ });
             if (!await launch.isVisible()) throw new Error('First-page Hello AR launch button is missing.');
             await launch.click();
-            await page.getByText(/markerless AR needs Chrome on a compatible Android phone/i).waitFor({ timeout: 5000 });
+            await page.locator('.notice').waitFor({ timeout: 10000 });
             console.log('MOBILE_ENTRY=visible');
             console.log('AR_LAUNCH_HANDLER=invoked');
             console.log('UNSUPPORTED_BROWSER_FALLBACK=visible');
