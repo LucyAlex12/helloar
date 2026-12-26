@@ -1,23 +1,24 @@
-name: Build Hello AR
+name: Hello AR Model Viewer validation
 
 on:
   push:
-    branches: [main]
+    branches: [model-viewer-integration]
   pull_request:
     branches: [main]
 
-concurrency:
-  group: helloar-production-deploy
-  cancel-in-progress: false
-
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: helloar-model-viewer-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Check out repository
+      - name: Check out source
         uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -26,79 +27,75 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Build production app
+      - name: Build production website
         run: npm run build
-      - name: Verify mobile AR entry screen in Chromium
+      - name: Install browser test tools
         run: |
-          set -e
           npm install --no-save playwright
           npx playwright install --with-deps chromium
+      - name: Test 3D model loading and mobile controls
+        run: |
+          set -euo pipefail
           (npm run preview -- --host 127.0.0.1 > /tmp/helloar-preview.log 2>&1 &)
           for i in $(seq 1 30); do
             if curl --silent --fail http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
-          cat > test-mobile-entry.cjs <<'EOF'
+          cat > /tmp/helloar-smoke.cjs <<'EOF'
           const { chromium } = require('playwright');
           (async () => {
-            const browser = await chromium.launch({ headless: true, args: ['--enable-webgl','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'] });
+            const browser = await chromium.launch({
+              headless: true,
+              args: ['--enable-webgl', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']
+            });
             const page = await browser.newPage({
-              viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+              viewport: { width: 390, height: 844 },
+              deviceScaleFactor: 1,
+              isMobile: true,
+              hasTouch: true,
               userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
             });
             const errors = [];
-            page.on('pageerror', e => errors.push(e.message));
-            await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
-            const launch = page.getByRole('button', { name: /Hello AR/ });
-            if (!await launch.isVisible()) throw new Error('First-page Hello AR launch button is missing.');
-            await launch.click();
-            await page.locator('.notice').waitFor({ timeout: 10000 });
-            console.log('MOBILE_ENTRY=visible');
-            console.log('AR_LAUNCH_HANDLER=invoked');
-            console.log('UNSUPPORTED_BROWSER_FALLBACK=visible');
+            page.on('pageerror', error => errors.push(error.message));
+            const response = await page.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' });
+            if (!response || !response.ok()) throw new Error('Hello AR homepage did not return HTTP 200.');
+            await page.waitForFunction(() => customElements.get('model-viewer') && document.querySelector('model-viewer')?.loaded === true, { timeout: 90000 });
+            const viewer = page.locator('model-viewer');
+            if (await viewer.getAttribute('ar') === null) throw new Error('AR mode is not enabled.');
+            if (await viewer.getAttribute('ar-placement') !== 'floor') throw new Error('AR placement is not set to floor.');
+            if (await page.getByRole('button', { name: 'Place in my room ↗' }).last().isDisabled()) throw new Error('Place button did not enable after the GLB loaded.');
+            const model = await viewer.getAttribute('src');
+            if (!model || !model.endsWith('Business_Female_02.glb')) throw new Error('Default character GLB is not selected.');
+            for (const path of [
+              '/models/characters/Business_Female_02.glb',
+              '/models/characters/Business_Male_01.glb',
+              '/models/characters/omalucy.glb',
+              '/audio/greeting.mp3'
+            ]) {
+              const asset = await page.request.get('http://127.0.0.1:4173' + path);
+              if (!asset.ok()) throw new Error(path + ' returned HTTP ' + asset.status());
+            }
+            await page.getByRole('button', { name: 'Next →' }).click();
+            await page.waitForFunction(() => {
+              const el = document.querySelector('model-viewer');
+              return el?.getAttribute('src')?.endsWith('Business_Male_01.glb') && el.loaded === true;
+            }, { timeout: 90000 });
+            await page.screenshot({ path: 'helloar-model-viewer-mobile.png', fullPage: true });
+            console.log('HOMEPAGE=200');
+            console.log('MODEL_VIEWER=loaded');
+            console.log('AR_FLOOR_PLACEMENT=enabled');
+            console.log('CHARACTER_SWITCHING=passed');
+            console.log('THREE_GLB_ASSETS_AND_GREETING_AUDIO=200');
             console.log('BROWSER_ERRORS=' + JSON.stringify(errors));
-            await page.screenshot({ path: 'helloar-mobile-entry.png', fullPage: true });
             await browser.close();
             if (errors.length) process.exit(1);
-          })().catch(e => { console.error(e); process.exit(1); });
+          })().catch(error => { console.error(error); process.exit(1); });
           EOF
-          node test-mobile-entry.cjs
-          rm -f test-mobile-entry.cjs
-      - name: Upload production build
+          node /tmp/helloar-smoke.cjs
+      - name: Upload browser smoke-test screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: helloar-dist
-          path: |
-            dist/
-            helloar-mobile-preview.png
+          name: helloar-model-viewer-mobile-smoke-test
+          path: helloar-model-viewer-mobile.png
           if-no-files-found: error
           retention-days: 7
-      - name: Publish production files for the fallback host
-        run: |
-          mkdir -p /tmp/helloar-site
-          cp -R dist/. /tmp/helloar-site/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan cloudflare-deploy
-          git rm -rf . || true
-          git clean -fdx
-          cp -R /tmp/helloar-site/. .
-          touch .nojekyll
-          git add -A
-          git commit -m "Publish Hello AR site"
-          git fetch origin cloudflare-deploy || true
-          git push --force origin HEAD:refs/heads/cloudflare-deploy
-      - name: Smoke test live Cloudflare site
-        run: |
-          set -e
-          curl --fail --silent --show-error --location --retry 5 --retry-delay 5 https://helloar.helloar.workers.dev/ -o /tmp/helloar-index.html
-          grep -q 'assets/index-' /tmp/helloar-index.html
-          JS_PATH=$(grep -oE 'src="[^"]+\.js"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
-          CSS_PATH=$(grep -oE 'href="[^"]+\.css"' /tmp/helloar-index.html | head -1 | cut -d '"' -f2)
-          curl --fail --silent --show-error --location "https://helloar.helloar.workers.dev$JS_PATH" -o /dev/null
-          curl --fail --silent --show-error --location "https://helloar.helloar.workers.dev$CSS_PATH" -o /dev/null
-          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/models/characters/Business_Female_02.glb -o /dev/null
-          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/models/characters/Business_Male_01.glb -o /dev/null
-          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/models/characters/omalucy.glb -o /dev/null
-          curl --fail --silent --show-error --location https://helloar.helloar.workers.dev/audio/greeting.mp3 -o /dev/null
-          echo "Live site, JS, CSS, all 3 models and greeting audio returned HTTP 200."
