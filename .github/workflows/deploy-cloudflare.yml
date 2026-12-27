@@ -26,8 +26,6 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Add greeting animation clips to character models
-        run: node scripts/add-greeting-animation.mjs
       - name: Build production website
         run: npm run build
       - name: Publish built files to the GitHub origin branch
