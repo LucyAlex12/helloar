@@ -35,44 +35,20 @@ export default function App() {
     // Set AR directly, as in the original working Google Model Viewer integration.
     viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
-    viewer.setAttribute('animation-name', 'Hello Greeting');
-    viewer.setAttribute('autoplay', '');
     const onLoad = () => {
       setReady(true);
-      viewer.animationName = 'Hello Greeting';
-      viewer.play?.();
-      setStatus('Character ready. Tap “Place in my room” to start the greeting.');
+      setStatus('Character ready. Tap “Place in my room” to open Google AR.');
     };
     const onError = () => {
       setReady(false);
       setStatus('This character could not load. Check your connection and try selecting it again.');
     };
-    const onARStatus = event => {
-      const next = event.detail?.status;
-      if (next === 'session-started') {
-        setStatus('AR camera opened. Move your phone slowly, then tap the floor to place your character.');
-      } else if (next === 'object-placed') {
-        setStatus('Your character is in the room! The greeting is playing.');
-        const audio = audioRef.current;
-        if (audio) {
-          audio.pause();
-          audio.currentTime = 0;
-          audio.play().catch(() => setStatus('Your character is placed. Audio playback was blocked by the browser.'));
-        }
-      } else if (next === 'failed') {
-        setStatus('Google AR could not start. Your 3D character is still available here.');
-      } else if (next === 'not-presenting') {
-        setStatus('AR closed. Your character is ready again.');
-      }
-    };
     viewer.addEventListener('load', onLoad);
     viewer.addEventListener('error', onError);
-    viewer.addEventListener('ar-status', onARStatus);
     if (viewer.loaded) onLoad();
     return () => {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
-      viewer.removeEventListener('ar-status', onARStatus);
     };
   }, [selected]);
 
@@ -90,17 +66,6 @@ export default function App() {
       return;
     }
     try {
-      // Start the embedded skeletal wave and greeting from this same user gesture.
-      viewer.animationName = 'Hello Greeting';
-      viewer.play?.();
-      const audio = audioRef.current;
-      if (audio) {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.play().catch((error) => {
-          console.warn('Greeting audio was blocked:', error);
-        });
-      }
       setStatus('Opening Google AR…');
       // Must be called directly in this tap handler to preserve Android user activation.
       const result = viewer.activateAR();
@@ -151,9 +116,9 @@ export default function App() {
             ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
-          <div style={{ position: 'absolute', bottom: 14, left: 12, right: 12, display: 'flex', zIndex: 5 }}>
-            <button type="button" onClick={startAR} style={{ ...buttonStyle, width: '100%', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>Place in my room ↗</button>
-          </div>
+          <button type="button" onClick={startAR} style={{ ...buttonStyle, opacity: 1, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+            Place in my room ↗
+          </button>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
 
@@ -180,7 +145,7 @@ export default function App() {
         </div>
 
         <p role="status" aria-live="polite" style={{ minHeight: 34, margin: 0, color: '#737b6c', fontSize: 11, lineHeight: 1.5, textAlign: 'center' }}>{status}</p>
-        <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · GREET <span style={{ float: 'right' }}>HELLO AR</span></footer>
+        <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · SAY HELLO <span style={{ float: 'right' }}>HELLO AR</span></footer>
       </section>
 
 
