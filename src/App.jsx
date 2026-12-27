@@ -17,7 +17,6 @@ export default function App() {
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
-  const [arAvailable, setArAvailable] = useState(false);
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
 
@@ -31,7 +30,6 @@ export default function App() {
   useEffect(() => {
     const viewer = viewerRef.current;
     setReady(false);
-    setArAvailable(false);
     setStatus('Loading character…');
     if (!viewer) return;
 
@@ -40,13 +38,11 @@ export default function App() {
     const onLoad = () => {
       const dimensions = viewer.getDimensions?.();
       viewer.dataset.sourceHeight = String(dimensions?.y || 0);
-      setArAvailable(true);
       setReady(true);
       setStatus('Character ready. Tap “Place in my room” once, then tap the floor when the AR camera opens.');
     };
     const onError = () => {
       setReady(false);
-      setArAvailable(false);
       setStatus('This character could not load. Check your connection and try selecting it again.');
     };
     const onARStatus = event => {
@@ -82,14 +78,35 @@ export default function App() {
   const choose = index => {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
-    setArAvailable(false);
     setStatus('Loading character…');
   };
 
-  // The slotted button is handled directly by model-viewer. Do not attach a
-  // React click handler or call activateAR(): either can interfere with the
-  // browser's transient user activation required by Android Scene Viewer.
-
+  // Call activateAR directly inside the real click handler so Android keeps
+  // the browser's transient user activation required to open Scene Viewer.
+  const launchAR = () => {
+    const viewer = viewerRef.current;
+    if (!viewer) {
+      setStatus('The 3D viewer is not ready yet. Please wait and try again.');
+      return;
+    }
+    if (typeof viewer.activateAR !== 'function') {
+      setStatus('AR is unavailable because the 3D viewer did not finish initializing. Refresh the page and try again.');
+      return;
+    }
+    setStatus('Opening your camera…');
+    try {
+      const activation = viewer.activateAR();
+      if (activation && typeof activation.catch === 'function') {
+        activation.catch(error => {
+          console.error('Hello AR launch failed:', error);
+          setStatus('Could not open AR. Allow camera access and make sure Google Play Services for AR is installed and updated.');
+        });
+      }
+    } catch (error) {
+      console.error('Hello AR launch failed:', error);
+      setStatus('Could not open AR. Allow camera access and make sure Google Play Services for AR is installed and updated.');
+    }
+  };
 
   const character = characters[selected];
 
@@ -127,7 +144,7 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           >
-            <button slot="ar-button" type="button" style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+            <button type="button" onClick={launchAR} disabled={!ready} aria-label="Open camera and place character in my room" style={{ ...buttonStyle, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5, opacity: ready ? 1 : 0.6 }}>
               Place in my room ↗
             </button>
           </model-viewer>
