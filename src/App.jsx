@@ -90,13 +90,8 @@ export default function App() {
     const viewer = viewerRef.current;
     if (!viewer || !ready) return;
 
-    // Model Viewer selects an AR mode asynchronously after the model loads.
-    // Do not silently swallow taps when the selected browser/device has no mode.
-    if (!viewer.canActivateAR) {
-      setStatus('AR is not available in this browser right now. Open this page in Chrome on an ARCore-supported Android phone and try again.');
-      return;
-    }
-
+    // Attempt activation directly from the user's tap. Model Viewer may still
+    // be resolving canActivateAR immediately after the GLB load event.
     setStatus('Opening AR…');
     try {
       // Must be called synchronously inside this real tap so Android preserves
@@ -138,7 +133,7 @@ export default function App() {
             src={character.file}
             alt={character.detail + ' 3D character'}
             ar
-            ar-modes="webxr scene-viewer quick-look"
+            ar-modes="scene-viewer webxr quick-look"
             ar-placement="floor"
             ar-scale="auto"
             touch-action="pan-y"
