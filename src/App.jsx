@@ -46,7 +46,7 @@ export default function App() {
       const dimensions = viewer.getDimensions?.();
       viewer.dataset.sourceHeight = String(dimensions?.y || 0);
       setReady(true);
-      setStatus('Character ready. Tap “Place in my room” once, then tap the floor when the AR camera opens.');
+      setStatus('Character ready. Tap “Open my camera” to turn on your rear camera.');
     };
     const onError = () => {
       setReady(false);
@@ -167,8 +167,8 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
-          <video ref={cameraRef} playsInline muted autoPlay style={{ display: cameraOpen ? 'block' : 'none', position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 4 }} />
-          <button type="button" onClick={openCamera} disabled={!ready && !cameraOpen} style={{ ...buttonStyle, opacity: ready || cameraOpen ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+          <video ref={cameraRef} playsInline muted autoPlay style={{ display: 'block', opacity: cameraOpen ? 1 : 0, position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 4 }} />
+          <button type="button" onClick={openCamera} style={{ ...buttonStyle, opacity: 1, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
             {cameraOpen ? 'Close camera' : 'Open my camera ↗'}
           </button>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
