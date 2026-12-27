@@ -35,6 +35,7 @@ export default function App() {
     // Set AR directly, as in the original working Google Model Viewer integration.
     viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
+    viewer.setAttribute('animation-name', 'Hello Greeting');
     viewer.setAttribute('autoplay', '');
     viewer.setAttribute('animation-name', 'Hello Wave');
     let waveFrame = 0;
@@ -131,7 +132,8 @@ export default function App() {
       return;
     }
     try {
-      // Start the greeting from the same user gesture, before handing control to Google AR.
+      // Start the embedded skeletal wave and greeting from this same user gesture.
+      viewer.play?.();
       const audio = audioRef.current;
       if (audio) {
         audio.pause();
@@ -215,6 +217,17 @@ export default function App() {
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
           <button onClick={() => {
+            const audio = audioRef.current;
+            if (!audio) return;
+            audio.pause();
+            audio.currentTime = 0;
+            audio.play().then(() => setStatus('Playing the Hello AR greeting.')).catch(() => setStatus('Tap again to allow the greeting audio to play.'));
+          }} style={{ ...buttonStyle, flex: 1, background: '#e2e8da', color: '#30372e' }}>Say hello 🔊</button>
+        </div>
+        <div style={{ display: 'flex', gap: 9 }}>
+          <button onClick={() => {
+            const viewer = viewerRef.current;
+            viewer?.play?.();
             const audio = audioRef.current;
             if (!audio) return;
             audio.pause();
