@@ -92,15 +92,14 @@ export default function App() {
 
     // Attempt activation directly from the user's tap. Model Viewer may still
     // be resolving canActivateAR immediately after the GLB load event.
-    setStatus('Opening AR…');
     try {
-      // Must be called synchronously inside this real tap so Android preserves
-      // the user-activation required to launch Scene Viewer or WebXR.
+      // Start WebXR synchronously in the tap handler to preserve browser user activation.
       const activation = viewer.activateAR();
+      setStatus('Opening AR camera…');
       if (activation && typeof activation.catch === 'function') {
         activation.catch(error => {
           console.error('Hello AR activation failed:', error);
-          setStatus('AR could not open. Check camera permission and make sure Google Play Services for AR is installed and updated.');
+          setStatus('WebXR could not start. Check Chrome camera permission and Google Play Services for AR.');
         });
       }
     } catch (error) {
@@ -133,7 +132,8 @@ export default function App() {
             src={character.file}
             alt={character.detail + ' 3D character'}
             ar
-            ar-modes="scene-viewer webxr quick-look"
+            ar-modes="webxr quick-look"
+            xr-environment
             ar-placement="floor"
             ar-scale="auto"
             touch-action="pan-y"
