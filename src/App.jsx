@@ -31,6 +31,9 @@ export default function App() {
     setReady(false);
     setStatus('Loading character…');
     if (!viewer) return;
+    // React may not forward boolean attributes reliably to this custom element.
+    // Set AR directly, as in the original working Google Model Viewer integration.
+    viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
     const onLoad = () => {
       setReady(true);
@@ -108,8 +111,7 @@ export default function App() {
             interaction-prompt="auto"
             loading="eager"
             reveal="auto"
-            ar
-            ar-modes="scene-viewer webxr quick-look"
+            ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
