@@ -18,6 +18,14 @@ export default function App() {
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
   const viewerRef = useRef(null);
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    audioRef.current = new Audio('/audio/greeting.mp3');
+    audioRef.current.preload = 'auto';
+    return () => audioRef.current?.pause();
+  }, []);
+
   useEffect(() => {
     const viewer = viewerRef.current;
     setReady(false);
