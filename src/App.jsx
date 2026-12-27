@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './App.css';
+import { configureHelloAR, setHelloARCharacter, startHelloAR, stopHelloAR } from './hello-ar-xr.js';
 
 const characters = [
   { name: 'Businesswoman', detail: 'Businesswoman 02', file: '/models/characters/Business_Female_02.glb', tone: '#cf795a' },
@@ -17,122 +18,77 @@ export default function App() {
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const [arActive, setArActive] = useState(false);
   const viewerRef = useRef(null);
-  const cameraRef = useRef(null);
-  const cameraStreamRef = useRef(null);
+  const arCanvasRef = useRef(null);
   const audioRef = useRef(null);
-  const arWatchdogRef = useRef(null);
 
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
     audioRef.current.preload = 'auto';
+    configureHelloAR({
+      onStatus: setStatus,
+      onPlaced: () => {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.play().catch(() => setStatus('Your character is placed. Tap the greeting sound if audio is blocked.'));
+        }
+      },
+    });
     return () => {
       audioRef.current?.pause();
-      cameraStreamRef.current?.getTracks().forEach(track => track.stop());
+      stopHelloAR();
     };
   }, []);
 
-  // A fresh viewer per character prevents stale load and AR capability state.
   useEffect(() => {
     const viewer = viewerRef.current;
     setReady(false);
     setStatus('Loading character…');
     if (!viewer) return;
-
     viewer.setAttribute('camera-controls', '');
-
     const onLoad = () => {
-      const dimensions = viewer.getDimensions?.();
-      viewer.dataset.sourceHeight = String(dimensions?.y || 0);
       setReady(true);
-      setStatus('Character ready. Tap “Open my camera” to turn on your rear camera.');
+      setStatus('Character ready. Tap “Place in my room” to start AR.');
     };
     const onError = () => {
       setReady(false);
       setStatus('This character could not load. Check your connection and try selecting it again.');
     };
-    const onARStatus = event => {
-      const next = event.detail?.status;
-      if (arWatchdogRef.current) {
-        clearTimeout(arWatchdogRef.current);
-        arWatchdogRef.current = null;
-      }
-      if (next === 'session-started') setStatus('AR camera opened. Move your phone slowly, wait for the floor to be detected, then tap the floor once.');
-      else if (next === 'object-placed') {
-        setStatus('Your character is in the room! Playing the greeting…');
-        const audio = audioRef.current;
-        if (audio) {
-          audio.pause();
-          audio.currentTime = 0;
-          audio.play().catch(() => setStatus('Your character is placed. Your phone blocked automatic audio playback.'));
-        }
-      } else if (next === 'failed') {
-        setStatus('AR did not open. Check camera permission, close any other app using the camera, then try once more.');
-      } else if (next === 'not-presenting') {
-        setStatus('AR closed. Your character is ready to place again.');
-      }
-    };
     viewer.addEventListener('load', onLoad);
     viewer.addEventListener('error', onError);
-    viewer.addEventListener('ar-status', onARStatus);
-    // If a cached GLB finished before React attached listeners, don't leave
-    // the placement control disabled waiting for a load event that already fired.
     if (viewer.loaded) onLoad();
     return () => {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
-      viewer.removeEventListener('ar-status', onARStatus);
-      if (arWatchdogRef.current) {
-        clearTimeout(arWatchdogRef.current);
-        arWatchdogRef.current = null;
-      }
     };
   }, [selected]);
 
   const choose = index => {
-    setSelected((index + characters.length) % characters.length);
+    const next = (index + characters.length) % characters.length;
+    setSelected(next);
+    setHelloARCharacter(characters[next].file);
     setReady(false);
     setStatus('Loading character…');
   };
 
-  const openCamera = async () => {
-    if (cameraStreamRef.current) {
-      cameraStreamRef.current.getTracks().forEach(track => track.stop());
-      cameraStreamRef.current = null;
-      if (cameraRef.current) cameraRef.current.srcObject = null;
-      setCameraOpen(false);
-      setStatus('Camera closed. Your character is ready.');
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setStatus('Camera access is unavailable in this browser. Open Hello AR in Chrome over HTTPS.');
-      return;
-    }
-
-    setStatus('Requesting camera access…');
+  const startAR = () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-      cameraStreamRef.current = stream;
-      if (cameraRef.current) {
-        cameraRef.current.srcObject = stream;
-        await cameraRef.current.play();
-      }
-      setCameraOpen(true);
-      setStatus('Your camera is open. Allow camera permission if Chrome asks.');
+      setHelloARCharacter(characters[selected].file);
+      setStatus('Starting 8th Wall AR…');
+      startHelloAR(arCanvasRef.current);
+      setArActive(true);
     } catch (error) {
-      console.error('Hello AR camera access failed:', error);
-      const message = error?.name === 'NotAllowedError'
-        ? 'Camera permission was blocked. Allow camera access for Hello AR in Chrome site settings.'
-        : error?.name === 'NotFoundError'
-          ? 'No camera was found on this device.'
-          : 'The camera could not open. Close other apps using the camera and try again.';
-      setStatus(message);
+      console.error('Hello AR could not start:', error);
+      setStatus(error?.message || 'AR could not start. Please try again.');
     }
+  };
+
+  const closeAR = () => {
+    stopHelloAR();
+    setArActive(false);
   };
 
   const character = characters[selected];
@@ -167,9 +123,8 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
-          <video ref={cameraRef} playsInline muted autoPlay style={{ display: 'block', opacity: cameraOpen ? 1 : 0, position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 4 }} />
-          <button type="button" onClick={openCamera} style={{ ...buttonStyle, opacity: 1, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
-            {cameraOpen ? 'Close camera' : 'Open my camera ↗'}
+          <button type="button" onClick={startAR} style={{ ...buttonStyle, opacity: 1, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+            Place in my room ↗
           </button>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
@@ -190,7 +145,8 @@ export default function App() {
               <strong style={{ fontSize: 10 }}>{item.name}</strong>
             </button>
           ))}
-        </div><div style={{ display: 'flex', gap: 9 }}>
+        </div>
+        <div style={{ display: 'flex', gap: 9 }}>
           <button onClick={() => choose(selected - 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>← Previous</button>
           <button onClick={() => choose(selected + 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>Next →</button>
         </div>
@@ -198,6 +154,19 @@ export default function App() {
         <p role="status" aria-live="polite" style={{ minHeight: 34, margin: 0, color: '#737b6c', fontSize: 11, lineHeight: 1.5, textAlign: 'center' }}>{status}</p>
         <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · SAY HELLO <span style={{ float: 'right' }}>HELLO AR</span></footer>
       </section>
+
+      {arActive && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: '#111', touchAction: 'none' }}>
+          <canvas ref={arCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+          <div style={{ position: 'absolute', top: 'max(16px, env(safe-area-inset-top))', left: 16, right: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2, pointerEvents: 'none', color: '#fff', fontSize: 12, letterSpacing: 1.5 }}>
+            <strong>HELLO AR</strong>
+            <button onClick={closeAR} style={{ ...buttonStyle, pointerEvents: 'auto', background: '#ffffffed', color: '#20231f' }}>Close AR ✕</button>
+          </div>
+          <div style={{ position: 'absolute', left: 20, right: 20, bottom: 'max(24px, env(safe-area-inset-bottom))', textAlign: 'center', color: '#fff', textShadow: '0 1px 5px #000', fontSize: 13, zIndex: 2, pointerEvents: 'none' }}>
+            Move your phone slowly, then tap a point on the floor to place {character.name}.
+          </div>
+        </div>
+      )}
     </main>
   );
 }
