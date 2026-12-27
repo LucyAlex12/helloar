@@ -138,7 +138,7 @@ export default function App() {
             src={character.file}
             alt={character.detail + ' 3D character'}
             ar
-            ar-modes="scene-viewer webxr quick-look"
+            ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
             touch-action="pan-y"
