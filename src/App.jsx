@@ -18,14 +18,6 @@ export default function App() {
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
   const viewerRef = useRef(null);
-  const audioRef = useRef(null);
-
-  useEffect(() => {
-    audioRef.current = new Audio('/audio/greeting.mp3');
-    audioRef.current.preload = 'auto';
-    return () => audioRef.current?.pause();
-  }, []);
-
   useEffect(() => {
     const viewer = viewerRef.current;
     setReady(false);
@@ -111,7 +103,7 @@ export default function App() {
             interaction-prompt="auto"
             loading="eager"
             reveal="auto"
-            ar-modes="scene-viewer webxr quick-look"
+            ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
