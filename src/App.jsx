@@ -20,6 +20,7 @@ export default function App() {
   const [arAvailable, setArAvailable] = useState(false);
   const viewerRef = useRef(null);
   const audioRef = useRef(null);
+  const arWatchdogRef = useRef(null);
 
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
@@ -51,6 +52,10 @@ export default function App() {
     };
     const onARStatus = event => {
       const next = event.detail?.status;
+      if (arWatchdogRef.current) {
+        clearTimeout(arWatchdogRef.current);
+        arWatchdogRef.current = null;
+      }
       if (next === 'session-started') setStatus('AR camera opened. Move your phone slowly, wait for the floor to be detected, then tap the floor once.');
       else if (next === 'object-placed') {
         setStatus('Your character is in the room! Playing the greeting…');
@@ -76,6 +81,10 @@ export default function App() {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
       viewer.removeEventListener('ar-status', onARStatus);
+      if (arWatchdogRef.current) {
+        clearTimeout(arWatchdogRef.current);
+        arWatchdogRef.current = null;
+      }
     };
   }, [selected]);
 
@@ -94,17 +103,19 @@ export default function App() {
     // be resolving canActivateAR immediately after the GLB load event.
     try {
       // Start WebXR synchronously in the tap handler to preserve browser user activation.
-      const activation = viewer.activateAR();
+      viewer.activateAR();
       setStatus('Opening AR camera…');
-      if (activation && typeof activation.catch === 'function') {
-        activation.catch(error => {
-          console.error('Hello AR activation failed:', error);
-          setStatus('WebXR could not start. Check Chrome camera permission and Google Play Services for AR.');
-        });
-      }
+      if (arWatchdogRef.current) clearTimeout(arWatchdogRef.current);
+      arWatchdogRef.current = setTimeout(() => {
+        const currentStatus = viewer.getAttribute('ar-status');
+        if (currentStatus !== 'session-started' && currentStatus !== 'object-placed') {
+          setStatus('AR did not launch. Check that Google Play Services for AR is installed and updated, then allow camera access in Chrome.');
+        }
+        arWatchdogRef.current = null;
+      }, 12000);
     } catch (error) {
       console.error('Hello AR activation failed:', error);
-      setStatus('AR could not open. Check camera permission and make sure Google Play Services for AR is installed and updated.');
+      setStatus('AR could not open. Check Chrome camera permission and Google Play Services for AR.');
     }
   };
 
@@ -132,8 +143,7 @@ export default function App() {
             src={character.file}
             alt={character.detail + ' 3D character'}
             ar
-            ar-modes="webxr quick-look"
-            xr-environment
+            ar-modes="webxr scene-viewer quick-look"
             ar-placement="floor"
             ar-scale="auto"
             touch-action="pan-y"
