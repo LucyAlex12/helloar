@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import './App.css';
-import { configureHelloAR, setHelloARCharacter, startHelloAR, stopHelloAR } from './hello-ar-xr.js';
 
 const characters = [
   { name: 'Businesswoman', detail: 'Businesswoman 02', file: '/models/characters/Business_Female_02.glb', tone: '#cf795a' },
@@ -18,29 +17,13 @@ export default function App() {
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
-  const [arActive, setArActive] = useState(false);
   const viewerRef = useRef(null);
-  const arCanvasRef = useRef(null);
   const audioRef = useRef(null);
 
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
     audioRef.current.preload = 'auto';
-    configureHelloAR({
-      onStatus: setStatus,
-      onPlaced: () => {
-        const audio = audioRef.current;
-        if (audio) {
-          audio.pause();
-          audio.currentTime = 0;
-          audio.play().catch(() => setStatus('Your character is placed. Tap the greeting sound if audio is blocked.'));
-        }
-      },
-    });
-    return () => {
-      audioRef.current?.pause();
-      stopHelloAR();
-    };
+    return () => audioRef.current?.pause();
   }, []);
 
   useEffect(() => {
@@ -51,7 +34,7 @@ export default function App() {
     viewer.setAttribute('camera-controls', '');
     const onLoad = () => {
       setReady(true);
-      setStatus('Character ready. Tap “Place in my room” to start AR.');
+      setStatus('Character ready. Tap “Place in my room” to open Google AR.');
     };
     const onError = () => {
       setReady(false);
@@ -69,26 +52,30 @@ export default function App() {
   const choose = index => {
     const next = (index + characters.length) % characters.length;
     setSelected(next);
-    setHelloARCharacter(characters[next].file);
     setReady(false);
     setStatus('Loading character…');
   };
 
   const startAR = () => {
-    try {
-      setHelloARCharacter(characters[selected].file);
-      setStatus('Starting 8th Wall AR…');
-      startHelloAR(arCanvasRef.current);
-      setArActive(true);
-    } catch (error) {
-      console.error('Hello AR could not start:', error);
-      setStatus(error?.message || 'AR could not start. Please try again.');
+    const viewer = viewerRef.current;
+    if (!viewer) {
+      setStatus('The 3D character is still loading. Please wait a moment.');
+      return;
     }
-  };
-
-  const closeAR = () => {
-    stopHelloAR();
-    setArActive(false);
+    try {
+      setStatus('Opening Google AR…');
+      // Must be called directly in this tap handler to preserve Android user activation.
+      const result = viewer.activateAR();
+      if (result && typeof result.catch === 'function') {
+        result.catch((error) => {
+          console.error('Google AR could not start:', error);
+          setStatus('Google AR could not open. Check that Google Play Services for AR is installed and enabled in Chrome.');
+        });
+      }
+    } catch (error) {
+      console.error('Google AR could not start:', error);
+      setStatus('Google AR could not open. Check that Google Play Services for AR is installed and enabled in Chrome.');
+    }
   };
 
   const character = characters[selected];
@@ -121,6 +108,10 @@ export default function App() {
             interaction-prompt="auto"
             loading="eager"
             reveal="auto"
+            ar
+            ar-modes="scene-viewer webxr quick-look"
+            ar-placement="floor"
+            ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
           <button type="button" onClick={startAR} style={{ ...buttonStyle, opacity: 1, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
@@ -155,30 +146,7 @@ export default function App() {
         <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · SAY HELLO <span style={{ float: 'right' }}>HELLO AR</span></footer>
       </section>
 
-      <div
-        aria-hidden={!arActive}
-        style={{
-          display: 'block',
-          position: 'fixed',
-          inset: 0,
-          zIndex: 100,
-          background: '#111',
-          touchAction: 'none',
-          opacity: arActive ? 1 : 0,
-          pointerEvents: arActive ? 'auto' : 'none',
-          // Keep the camera canvas laid out before XR8.run() is called.
-          // Initializing WebGL while its canvas is display:none can leave a black feed.
-        }}
-      >
-        <canvas ref={arCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
-        <div style={{ position: 'absolute', top: 'max(16px, env(safe-area-inset-top))', left: 16, right: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2, pointerEvents: 'none', color: '#fff', fontSize: 12, letterSpacing: 1.5 }}>
-          <strong>HELLO AR</strong>
-          <button onClick={closeAR} style={{ ...buttonStyle, pointerEvents: 'auto', background: '#ffffffed', color: '#20231f' }}>Close AR ✕</button>
-        </div>
-        <div style={{ position: 'absolute', left: 20, right: 20, bottom: 'max(24px, env(safe-area-inset-bottom))', textAlign: 'center', color: '#fff', textShadow: '0 1px 5px #000', fontSize: 13, zIndex: 2, pointerEvents: 'none' }}>
-          Move your phone slowly, then tap a point on the floor to place {character.name}.
-        </div>
-      </div>
+
     </main>
   );
 }
