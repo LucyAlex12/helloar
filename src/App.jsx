@@ -17,22 +17,26 @@ export default function App() {
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState('Choose a character, then place them in your room.');
   const [ready, setReady] = useState(false);
-  const [arAvailable, setArAvailable] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const viewerRef = useRef(null);
+  const cameraRef = useRef(null);
+  const cameraStreamRef = useRef(null);
   const audioRef = useRef(null);
   const arWatchdogRef = useRef(null);
 
   useEffect(() => {
     audioRef.current = new Audio('/audio/greeting.mp3');
     audioRef.current.preload = 'auto';
-    return () => audioRef.current?.pause();
+    return () => {
+      audioRef.current?.pause();
+      cameraStreamRef.current?.getTracks().forEach(track => track.stop());
+    };
   }, []);
 
   // A fresh viewer per character prevents stale load and AR capability state.
   useEffect(() => {
     const viewer = viewerRef.current;
     setReady(false);
-    setArAvailable(false);
     setStatus('Loading character…');
     if (!viewer) return;
 
@@ -41,13 +45,11 @@ export default function App() {
     const onLoad = () => {
       const dimensions = viewer.getDimensions?.();
       viewer.dataset.sourceHeight = String(dimensions?.y || 0);
-      setArAvailable(true);
       setReady(true);
       setStatus('Character ready. Tap “Place in my room” once, then tap the floor when the AR camera opens.');
     };
     const onError = () => {
       setReady(false);
-      setArAvailable(false);
       setStatus('This character could not load. Check your connection and try selecting it again.');
     };
     const onARStatus = event => {
@@ -91,31 +93,45 @@ export default function App() {
   const choose = index => {
     setSelected((index + characters.length) % characters.length);
     setReady(false);
-    setArAvailable(false);
     setStatus('Loading character…');
   };
 
-  const startAR = () => {
-    const viewer = viewerRef.current;
-    if (!viewer || !ready) return;
+  const openCamera = async () => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach(track => track.stop());
+      cameraStreamRef.current = null;
+      if (cameraRef.current) cameraRef.current.srcObject = null;
+      setCameraOpen(false);
+      setStatus('Camera closed. Your character is ready.');
+      return;
+    }
 
-    // Attempt activation directly from the user's tap. Model Viewer may still
-    // be resolving canActivateAR immediately after the GLB load event.
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus('Camera access is unavailable in this browser. Open Hello AR in Chrome over HTTPS.');
+      return;
+    }
+
+    setStatus('Requesting camera access…');
     try {
-      // Start WebXR synchronously in the tap handler to preserve browser user activation.
-      viewer.activateAR();
-      setStatus('Opening AR camera…');
-      if (arWatchdogRef.current) clearTimeout(arWatchdogRef.current);
-      arWatchdogRef.current = setTimeout(() => {
-        const currentStatus = viewer.getAttribute('ar-status');
-        if (currentStatus !== 'session-started' && currentStatus !== 'object-placed') {
-          setStatus('AR did not launch. Check that Google Play Services for AR is installed and updated, then allow camera access in Chrome.');
-        }
-        arWatchdogRef.current = null;
-      }, 12000);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      cameraStreamRef.current = stream;
+      if (cameraRef.current) {
+        cameraRef.current.srcObject = stream;
+        await cameraRef.current.play();
+      }
+      setCameraOpen(true);
+      setStatus('Your camera is open. Allow camera permission if Chrome asks.');
     } catch (error) {
-      console.error('Hello AR activation failed:', error);
-      setStatus('AR could not open. Check Chrome camera permission and Google Play Services for AR.');
+      console.error('Hello AR camera access failed:', error);
+      const message = error?.name === 'NotAllowedError'
+        ? 'Camera permission was blocked. Allow camera access for Hello AR in Chrome site settings.'
+        : error?.name === 'NotFoundError'
+          ? 'No camera was found on this device.'
+          : 'The camera could not open. Close other apps using the camera and try again.';
+      setStatus(message);
     }
   };
 
@@ -142,10 +158,6 @@ export default function App() {
             key={character.file}
             src={character.file}
             alt={character.detail + ' 3D character'}
-            ar
-            ar-modes="webxr scene-viewer quick-look"
-            ar-placement="floor"
-            ar-scale="auto"
             touch-action="pan-y"
             shadow-intensity="1"
             exposure="1"
@@ -155,8 +167,9 @@ export default function App() {
             reveal="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
-          <button type="button" onClick={startAR} disabled={!ready} style={{ ...buttonStyle, opacity: ready ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
-            {status === 'Opening AR…' ? 'Opening AR…' : 'Place in my room ↗'}
+          <video ref={cameraRef} playsInline muted autoPlay style={{ display: cameraOpen ? 'block' : 'none', position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 4 }} />
+          <button type="button" onClick={openCamera} disabled={!ready && !cameraOpen} style={{ ...buttonStyle, opacity: ready || cameraOpen ? 1 : .55, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
+            {cameraOpen ? 'Close camera' : 'Open my camera ↗'}
           </button>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
