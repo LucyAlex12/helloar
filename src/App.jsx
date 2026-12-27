@@ -35,20 +35,85 @@ export default function App() {
     // Set AR directly, as in the original working Google Model Viewer integration.
     viewer.setAttribute('ar', '');
     viewer.setAttribute('camera-controls', '');
+    viewer.setAttribute('autoplay', '');
+    viewer.setAttribute('animation-name', 'Hello Wave');
+    let waveFrame = 0;
+    const startOmalucyWave = () => {
+      if (!character.file.includes('omalucy')) return;
+      // Omalucy has a rig but no embedded clip. Animate its right-arm bones
+      // inside Model Viewer's scene while the model is displayed in WebXR.
+      const sceneKey = Object.getOwnPropertySymbols(viewer).find(key => key.description === 'scene');
+      const modelScene = sceneKey ? viewer[sceneKey] : null;
+      const modelRoot = modelScene?.model?.children?.find(child => child.name === 'ModelContainer') || modelScene?.model;
+      if (!modelRoot?.traverse) return;
+      let arm = null;
+      let forearm = null;
+      modelRoot.traverse(node => {
+        if (node.name === 'RightArm') arm = node;
+        if (node.name === 'RightForeArm') forearm = node;
+      });
+      if (!arm?.quaternion || !forearm?.quaternion) return;
+      const armRest = [arm.quaternion.x, arm.quaternion.y, arm.quaternion.z, arm.quaternion.w];
+      const foreRest = [forearm.quaternion.x, forearm.quaternion.y, forearm.quaternion.z, forearm.quaternion.w];
+      const multiply = (a, b) => {
+        const [x, y, z, w] = a, [X, Y, Z, W] = b;
+        return [w*X+x*W+y*Z-z*Y, w*Y-x*Z+y*W+z*X, w*Z+x*Y-y*X+z*W, w*W-x*X-y*Y-z*Z];
+      };
+      const axisAngle = (axis, angle) => {
+        const half = angle / 2, sin = Math.sin(half);
+        return [axis[0]*sin, axis[1]*sin, axis[2]*sin, Math.cos(half)];
+      };
+      const started = performance.now();
+      const tick = now => {
+        const phase = ((now - started) / 1000) % 4;
+        const lift = phase < 0.5 ? phase / 0.5 : phase < 3.5 ? 1 : (4 - phase) / 0.5;
+        const wave = phase >= 0.75 && phase <= 3.2 ? Math.sin((phase - 0.75) * Math.PI * 4) * 0.5 : 0;
+        const a = multiply(armRest, axisAngle([0, 0, 1], -0.95 * lift));
+        const f = multiply(foreRest, axisAngle([0, 1, 0], wave));
+        arm.quaternion.set(a[0], a[1], a[2], a[3]).normalize();
+        forearm.quaternion.set(f[0], f[1], f[2], f[3]).normalize();
+        modelRoot.updateMatrixWorld?.(true);
+        modelScene.queueRender?.();
+        waveFrame = requestAnimationFrame(tick);
+      };
+      waveFrame = requestAnimationFrame(tick);
+    };
     const onLoad = () => {
       setReady(true);
       setStatus('Character ready. Tap “Place in my room” to open Google AR.');
+      startOmalucyWave();
     };
     const onError = () => {
       setReady(false);
       setStatus('This character could not load. Check your connection and try selecting it again.');
     };
+    const onARStatus = event => {
+      const next = event.detail?.status;
+      if (next === 'session-started') {
+        setStatus('AR camera opened. Move your phone slowly, then tap the floor to place your character.');
+      } else if (next === 'object-placed') {
+        setStatus('Your character is in the room! Playing the greeting…');
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.play().catch(() => setStatus('Your character is placed. Tap “Say hello” to hear the greeting.'));
+        }
+      } else if (next === 'failed') {
+        setStatus('Google AR could not start. Your 3D character is still available here.');
+      } else if (next === 'not-presenting') {
+        setStatus('AR closed. Your character is ready again.');
+      }
+    };
     viewer.addEventListener('load', onLoad);
     viewer.addEventListener('error', onError);
+    viewer.addEventListener('ar-status', onARStatus);
     if (viewer.loaded) onLoad();
     return () => {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
+      viewer.removeEventListener('ar-status', onARStatus);
+      if (waveFrame) cancelAnimationFrame(waveFrame);
     };
   }, [selected]);
 
