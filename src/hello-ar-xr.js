@@ -13,6 +13,7 @@ let previewRoot = null;
 let reticle = null;
 let loader = null;
 let activeCanvas = null;
+let touchHandler = null;
 
 const status = (message) => callbacks.onStatus?.(message);
 
@@ -115,6 +116,7 @@ function makeScenePipelineModule() {
       loadCharacter(selectedModelUrl);
       status('Camera opened. Move your phone slowly over the floor, then tap where you want your character.');
 
+      if (activeCanvas && touchHandler) activeCanvas.removeEventListener('touchend', touchHandler);
       const placeFromTouch = (event) => {
         if (!event.changedTouches?.length || !XR8.XrController) return;
         const touch = event.changedTouches[0];
@@ -142,9 +144,12 @@ function makeScenePipelineModule() {
         callbacks.onPlaced?.();
       };
 
-      canvas.addEventListener('touchend', placeFromTouch, { passive: true });
+      touchHandler = placeFromTouch;
+      canvas.addEventListener('touchend', touchHandler, { passive: true });
     },
     onDetach: () => {
+      if (activeCanvas && touchHandler) activeCanvas.removeEventListener('touchend', touchHandler);
+      touchHandler = null;
       sceneRef = null;
       loader = null;
       activeCanvas = null;
