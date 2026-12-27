@@ -67,6 +67,17 @@ export default function App() {
     }
     try {
       setStatus('Opening Google AR…');
+      // Start the greeting from the same tap, without delaying native AR activation.
+      // Audio failure must never prevent the Google AR launch.
+      if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+        const audioPlayback = audioRef.current.play();
+        if (audioPlayback && typeof audioPlayback.catch === 'function') {
+          audioPlayback.catch((error) => {
+            console.warn('Greeting audio could not play:', error);
+          });
+        }
+      }
       // Must be called directly in this tap handler to preserve Android user activation.
       const result = viewer.activateAR();
       if (result && typeof result.catch === 'function') {
