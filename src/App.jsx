@@ -146,7 +146,7 @@ export default function App() {
             interaction-prompt="auto"
             loading="eager"
             reveal="auto"
-            ar-modes="webxr scene-viewer quick-look"
+            ar-modes="scene-viewer webxr quick-look"
             ar-placement="floor"
             ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
