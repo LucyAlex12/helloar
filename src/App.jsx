@@ -155,18 +155,16 @@ export default function App() {
         <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · SAY HELLO <span style={{ float: 'right' }}>HELLO AR</span></footer>
       </section>
 
-      {arActive && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: '#111', touchAction: 'none' }}>
-          <canvas ref={arCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
-          <div style={{ position: 'absolute', top: 'max(16px, env(safe-area-inset-top))', left: 16, right: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2, pointerEvents: 'none', color: '#fff', fontSize: 12, letterSpacing: 1.5 }}>
-            <strong>HELLO AR</strong>
-            <button onClick={closeAR} style={{ ...buttonStyle, pointerEvents: 'auto', background: '#ffffffed', color: '#20231f' }}>Close AR ✕</button>
-          </div>
-          <div style={{ position: 'absolute', left: 20, right: 20, bottom: 'max(24px, env(safe-area-inset-bottom))', textAlign: 'center', color: '#fff', textShadow: '0 1px 5px #000', fontSize: 13, zIndex: 2, pointerEvents: 'none' }}>
-            Move your phone slowly, then tap a point on the floor to place {character.name}.
-          </div>
+      <div style={{ display: arActive ? 'block' : 'none', position: 'fixed', inset: 0, zIndex: 100, background: '#111', touchAction: 'none' }}>
+        <canvas ref={arCanvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+        <div style={{ position: 'absolute', top: 'max(16px, env(safe-area-inset-top))', left: 16, right: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 2, pointerEvents: 'none', color: '#fff', fontSize: 12, letterSpacing: 1.5 }}>
+          <strong>HELLO AR</strong>
+          <button onClick={closeAR} style={{ ...buttonStyle, pointerEvents: 'auto', background: '#ffffffed', color: '#20231f' }}>Close AR ✕</button>
         </div>
-      )}
+        <div style={{ position: 'absolute', left: 20, right: 20, bottom: 'max(24px, env(safe-area-inset-bottom))', textAlign: 'center', color: '#fff', textShadow: '0 1px 5px #000', fontSize: 13, zIndex: 2, pointerEvents: 'none' }}>
+          Move your phone slowly, then tap a point on the floor to place {character.name}.
+        </div>
+      </div>
     </main>
   );
 }
