@@ -37,53 +37,11 @@ export default function App() {
     viewer.setAttribute('camera-controls', '');
     viewer.setAttribute('animation-name', 'Hello Greeting');
     viewer.setAttribute('autoplay', '');
-    let waveFrame = 0;
-    const startOmalucyWave = () => {
-      if (!character.file.includes('omalucy')) return;
-      // Omalucy has a rig but no embedded clip. Animate its right-arm bones
-      // inside Model Viewer's scene while the model is displayed in WebXR.
-      const sceneKey = Object.getOwnPropertySymbols(viewer).find(key => key.description === 'scene');
-      const modelScene = sceneKey ? viewer[sceneKey] : null;
-      const modelRoot = modelScene?.model?.children?.find(child => child.name === 'ModelContainer') || modelScene?.model;
-      if (!modelRoot?.traverse) return;
-      let arm = null;
-      let forearm = null;
-      modelRoot.traverse(node => {
-        if (node.name === 'RightArm') arm = node;
-        if (node.name === 'RightForeArm') forearm = node;
-      });
-      if (!arm?.quaternion || !forearm?.quaternion) return;
-      const armRest = [arm.quaternion.x, arm.quaternion.y, arm.quaternion.z, arm.quaternion.w];
-      const foreRest = [forearm.quaternion.x, forearm.quaternion.y, forearm.quaternion.z, forearm.quaternion.w];
-      const multiply = (a, b) => {
-        const [x, y, z, w] = a, [X, Y, Z, W] = b;
-        return [w*X+x*W+y*Z-z*Y, w*Y-x*Z+y*W+z*X, w*Z+x*Y-y*X+z*W, w*W-x*X-y*Y-z*Z];
-      };
-      const axisAngle = (axis, angle) => {
-        const half = angle / 2, sin = Math.sin(half);
-        return [axis[0]*sin, axis[1]*sin, axis[2]*sin, Math.cos(half)];
-      };
-      const started = performance.now();
-      const tick = now => {
-        const phase = ((now - started) / 1000) % 4;
-        const lift = phase < 0.5 ? phase / 0.5 : phase < 3.5 ? 1 : (4 - phase) / 0.5;
-        const wave = phase >= 0.75 && phase <= 3.2 ? Math.sin((phase - 0.75) * Math.PI * 4) * 0.5 : 0;
-        const a = multiply(armRest, axisAngle([0, 0, 1], -0.95 * lift));
-        const f = multiply(foreRest, axisAngle([0, 1, 0], wave));
-        arm.quaternion.set(a[0], a[1], a[2], a[3]).normalize();
-        forearm.quaternion.set(f[0], f[1], f[2], f[3]).normalize();
-        modelRoot.updateMatrixWorld?.(true);
-        modelScene.queueRender?.();
-        waveFrame = requestAnimationFrame(tick);
-      };
-      waveFrame = requestAnimationFrame(tick);
-    };
     const onLoad = () => {
       setReady(true);
       viewer.animationName = 'Hello Greeting';
       viewer.play?.();
-      setStatus('Character ready. Tap “Say hello” or “Place in my room”.');
-      startOmalucyWave();
+      setStatus('Character ready. Tap “Place in my room” to start the greeting.');
     };
     const onError = () => {
       setReady(false);
@@ -94,12 +52,12 @@ export default function App() {
       if (next === 'session-started') {
         setStatus('AR camera opened. Move your phone slowly, then tap the floor to place your character.');
       } else if (next === 'object-placed') {
-        setStatus('Your character is in the room! Playing the greeting…');
+        setStatus('Your character is in the room! The greeting is playing.');
         const audio = audioRef.current;
         if (audio) {
           audio.pause();
           audio.currentTime = 0;
-          audio.play().catch(() => setStatus('Your character is placed. Tap “Say hello” to hear the greeting.'));
+          audio.play().catch(() => setStatus('Your character is placed. Audio playback was blocked by the browser.'));
         }
       } else if (next === 'failed') {
         setStatus('Google AR could not start. Your 3D character is still available here.');
@@ -115,7 +73,6 @@ export default function App() {
       viewer.removeEventListener('load', onLoad);
       viewer.removeEventListener('error', onError);
       viewer.removeEventListener('ar-status', onARStatus);
-      if (waveFrame) cancelAnimationFrame(waveFrame);
     };
   }, [selected]);
 
@@ -124,20 +81,6 @@ export default function App() {
     setSelected(next);
     setReady(false);
     setStatus('Loading character…');
-  };
-
-  const sayHello = () => {
-    const viewer = viewerRef.current;
-    if (viewer) {
-      viewer.animationName = 'Hello Greeting';
-      viewer.play?.();
-    }
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    audio.play().then(() => setStatus('Playing the greeting and character animation.'))
-      .catch(() => setStatus('Character animation started. Tap Say hello again to allow audio.'));
   };
 
   const startAR = () => {
@@ -208,9 +151,8 @@ export default function App() {
             ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
-          <div style={{ position: 'absolute', bottom: 14, left: 12, right: 12, display: 'flex', gap: 8, zIndex: 5 }}>
-            <button type="button" onClick={sayHello} style={{ ...buttonStyle, flex: 1, background: '#e2e8da', color: '#30372e', boxShadow: '0 4px 18px #0002' }}>Say hello 🔊</button>
-            <button type="button" onClick={startAR} style={{ ...buttonStyle, flex: 1, whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>Place in my room ↗</button>
+          <div style={{ position: 'absolute', bottom: 14, left: 12, right: 12, display: 'flex', zIndex: 5 }}>
+            <button type="button" onClick={startAR} style={{ ...buttonStyle, width: '100%', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>Place in my room ↗</button>
           </div>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
@@ -238,7 +180,7 @@ export default function App() {
         </div>
 
         <p role="status" aria-live="polite" style={{ minHeight: 34, margin: 0, color: '#737b6c', fontSize: 11, lineHeight: 1.5, textAlign: 'center' }}>{status}</p>
-        <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · SAY HELLO <span style={{ float: 'right' }}>HELLO AR</span></footer>
+        <footer style={{ marginTop: 'auto', paddingTop: 8, fontSize: 9, letterSpacing: 1.2, color: '#81867b' }}>POINT · PLACE · GREET <span style={{ float: 'right' }}>HELLO AR</span></footer>
       </section>
 
 
