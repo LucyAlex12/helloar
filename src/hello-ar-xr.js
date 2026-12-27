@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+window.THREE = THREE;
+
 let configured = false;
 let xrRunning = false;
 let selectedModelUrl = '/models/characters/Business_Female_02.glb';
@@ -141,25 +143,6 @@ function makeScenePipelineModule() {
       };
 
       canvas.addEventListener('touchend', placeFromTouch, { passive: true });
-      canvas.addEventListener('click', (event) => {
-        if (event.pointerType === 'touch') return;
-        const rect = canvas.getBoundingClientRect();
-        const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-        const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-        const hits = XR8.XrController.hitTest(x, y, ['FEATURE_POINT']) || [];
-        const hit = hits.find((item) => item.type === 'DETECTED_SURFACE' || item.type === 'ESTIMATED_SURFACE') || hits[0];
-        if (!hit || !previewRoot) {
-          status('No stable point found yet. Move the phone slowly across a textured surface and tap again.');
-          return;
-        }
-        previewRoot.position.set(hit.position.x, hit.position.y, hit.position.z);
-        if (hit.rotation) previewRoot.quaternion.set(hit.rotation.x, hit.rotation.y, hit.rotation.z, hit.rotation.w);
-        previewRoot.visible = true;
-        placedRoot = previewRoot;
-        reticle.visible = false;
-        status('Your character is placed! Say hello.');
-        callbacks.onPlaced?.();
-      }, { passive: true });
     },
     onDetach: () => {
       sceneRef = null;
