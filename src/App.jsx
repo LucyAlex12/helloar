@@ -66,6 +66,15 @@ export default function App() {
       return;
     }
     try {
+      // Start the greeting from the same user gesture, before handing control to Google AR.
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.play().catch((error) => {
+          console.warn('Greeting audio was blocked:', error);
+        });
+      }
       setStatus('Opening Google AR…');
       // Must be called directly in this tap handler to preserve Android user activation.
       const result = viewer.activateAR();
@@ -138,6 +147,15 @@ export default function App() {
               <strong style={{ fontSize: 10 }}>{item.name}</strong>
             </button>
           ))}
+        </div>
+        <div style={{ display: 'flex', gap: 9 }}>
+          <button onClick={() => {
+            const audio = audioRef.current;
+            if (!audio) return;
+            audio.pause();
+            audio.currentTime = 0;
+            audio.play().then(() => setStatus('Playing the Hello AR greeting.')).catch(() => setStatus('Tap again to allow the greeting audio to play.'));
+          }} style={{ ...buttonStyle, flex: 1, background: '#e2e8da', color: '#30372e' }}>Say hello 🔊</button>
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
           <button onClick={() => choose(selected - 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>← Previous</button>
