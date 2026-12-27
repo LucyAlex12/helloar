@@ -37,7 +37,6 @@ export default function App() {
     viewer.setAttribute('camera-controls', '');
     viewer.setAttribute('animation-name', 'Hello Greeting');
     viewer.setAttribute('autoplay', '');
-    viewer.setAttribute('animation-name', 'Hello Wave');
     let waveFrame = 0;
     const startOmalucyWave = () => {
       if (!character.file.includes('omalucy')) return;
@@ -81,7 +80,9 @@ export default function App() {
     };
     const onLoad = () => {
       setReady(true);
-      setStatus('Character ready. Tap “Place in my room” to open Google AR.');
+      viewer.animationName = 'Hello Greeting';
+      viewer.play?.();
+      setStatus('Character ready. Tap “Say hello” or “Place in my room”.');
       startOmalucyWave();
     };
     const onError = () => {
@@ -125,6 +126,20 @@ export default function App() {
     setStatus('Loading character…');
   };
 
+  const sayHello = () => {
+    const viewer = viewerRef.current;
+    if (viewer) {
+      viewer.animationName = 'Hello Greeting';
+      viewer.play?.();
+    }
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.currentTime = 0;
+    audio.play().then(() => setStatus('Playing the greeting and character animation.'))
+      .catch(() => setStatus('Character animation started. Tap Say hello again to allow audio.'));
+  };
+
   const startAR = () => {
     const viewer = viewerRef.current;
     if (!viewer) {
@@ -133,6 +148,7 @@ export default function App() {
     }
     try {
       // Start the embedded skeletal wave and greeting from this same user gesture.
+      viewer.animationName = 'Hello Greeting';
       viewer.play?.();
       const audio = audioRef.current;
       if (audio) {
@@ -192,9 +208,10 @@ export default function App() {
             ar-scale="auto"
             style={{ width: '100%', height: '100%', backgroundColor: 'transparent', '--poster-color': 'transparent' }}
           />
-          <button type="button" onClick={startAR} style={{ ...buttonStyle, opacity: 1, position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003', zIndex: 5 }}>
-            Place in my room ↗
-          </button>
+          <div style={{ position: 'absolute', bottom: 14, left: 12, right: 12, display: 'flex', gap: 8, zIndex: 5 }}>
+            <button type="button" onClick={sayHello} style={{ ...buttonStyle, flex: 1, background: '#e2e8da', color: '#30372e', boxShadow: '0 4px 18px #0002' }}>Say hello 🔊</button>
+            <button type="button" onClick={startAR} style={{ ...buttonStyle, flex: 1, whiteSpace: 'nowrap', boxShadow: '0 4px 18px #0003' }}>Place in my room ↗</button>
+          </div>
           {!ready && <div style={{ position: 'absolute', top: 14, left: 14, right: 14, pointerEvents: 'none', color: '#53604c', fontSize: 11, textAlign: 'center' }}>Loading {character.detail}…</div>}
         </div>
 
@@ -214,26 +231,6 @@ export default function App() {
               <strong style={{ fontSize: 10 }}>{item.name}</strong>
             </button>
           ))}
-        </div>
-        <div style={{ display: 'flex', gap: 9 }}>
-          <button onClick={() => {
-            const audio = audioRef.current;
-            if (!audio) return;
-            audio.pause();
-            audio.currentTime = 0;
-            audio.play().then(() => setStatus('Playing the Hello AR greeting.')).catch(() => setStatus('Tap again to allow the greeting audio to play.'));
-          }} style={{ ...buttonStyle, flex: 1, background: '#e2e8da', color: '#30372e' }}>Say hello 🔊</button>
-        </div>
-        <div style={{ display: 'flex', gap: 9 }}>
-          <button onClick={() => {
-            const viewer = viewerRef.current;
-            viewer?.play?.();
-            const audio = audioRef.current;
-            if (!audio) return;
-            audio.pause();
-            audio.currentTime = 0;
-            audio.play().then(() => setStatus('Playing the Hello AR greeting.')).catch(() => setStatus('Tap again to allow the greeting audio to play.'));
-          }} style={{ ...buttonStyle, flex: 1, background: '#e2e8da', color: '#30372e' }}>Say hello 🔊</button>
         </div>
         <div style={{ display: 'flex', gap: 9 }}>
           <button onClick={() => choose(selected - 1)} style={{ ...buttonStyle, flex: 1, background: '#fff', color: '#30372e', border: '1px solid #e3e4dc' }}>← Previous</button>
